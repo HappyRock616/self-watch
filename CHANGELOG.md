@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.0.5
+
+- Watch link: Bluetooth writes no longer wait for a reply per packet, so syncs are faster and the watch stops resending data. A sync can no longer leave the watch stuck mid-transfer; failed syncs retry on their own. The link keeps the larger packet size Android already agreed on.
+- Weather: the watch's own weather requests are answered on the phone from the latest forecast. With "Answer the watch's Garmin sign-in requests" on, the watch's sign-in token requests are answered too, so it stops re-asking every minute.
+- Requests the watch makes to Garmin's servers are answered at once on the phone; watch web requests never wait behind other work.
+- Watch battery level is asked on connect and on each sync.
+- Heart-rate zones default to heart-rate reserve (from resting to maximum heart rate). Maximum is 220 minus your age, raised to your highest workout heart rate. Zones you set by hand are kept.
+- Active minutes follow ACSM: moderate from 40% of heart-rate reserve, vigorous (counts double) from 60%. Past days are worked out again once after the update.
+- Today's steps: every card, ring and chart uses the same latest count as the Steps today card.
+- Export logs (About) saves one zip in Download/Self Watch, ready to share.
+
 ## 0.0.4
 
 Every data field was reviewed against Garmin and Gadgetbridge; Self Watch now follows Garmin's definitions.

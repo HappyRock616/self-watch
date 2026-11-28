@@ -173,6 +173,8 @@ public class MultiLink(
     private val controlTimeoutMs: Long = 5_000,
 ) {
     private val writeLock = Mutex()
+    private val outbox = Channel<Out>(Channel.UNLIMITED)
+    private var writer: Job? = null
     private val controlLock = Mutex()
     private val control = Channel<MlResponse>(16, BufferOverflow.DROP_OLDEST)
     private val services = ConcurrentHashMap<Int, ServiceState>() // by service code
@@ -184,7 +186,10 @@ public class MultiLink(
     private var closingAll = false
 
     private inner class ServiceState(val code: Int, val wantReliable: Boolean) : MlServiceChannel {
-        val inbox = Channel<ByteArray>(LinkLimits.FRAME_QUEUE)
+        // Unbounded so the reader never waits on a slow consumer (it would stop reading acks). The reliable layer acks
+        // on arrival here, so the bound comes from GFDI pacing: the watch sends file chunks one per reply and answers
+        // requests one at a time; nothing streams without our replies.
+        val inbox = Channel<ByteArray>(Channel.UNLIMITED)
 
         @Volatile
         var handle: Int = -1
@@ -199,6 +204,7 @@ public class MultiLink(
             mlr?.let { return it.send(bytes) }
             val hd = handle
             if (hd < 0) return Outcome.Fail(SwError.Io("service $code not registered"))
+            // The lock keeps one message's pieces together in the queue; queuing never waits.
             return writeLock.withLock {
                 val chunk = maxOf(1, pipe.maxWrite - 1)
                 var off = 0
@@ -207,7 +213,7 @@ public class MultiLink(
                     val pkt = ByteArray(1 + end - off)
                     pkt[0] = hd.toByte()
                     bytes.copyInto(pkt, 1, off, end)
-                    val r = pipe.write(pkt)
+                    val r = writeRaw(pkt)
                     if (r is Outcome.Fail) return@withLock r
                     off = end
                 }
@@ -221,6 +227,7 @@ public class MultiLink(
 
     /** Starts the reader and resets the link with CLOSE_ALL. Call once before [openService]. */
     public suspend fun start(): Outcome<Unit> {
+        if (writer == null) writer = scope.launch { writeLoop() }
         if (reader == null) reader = scope.launch { readLoop() }
         return controlLock.withLock {
             closingAll = true
@@ -300,14 +307,18 @@ public class MultiLink(
         st.handle = resp.handle
         byHandle[resp.handle] = st
         if (resp.reliable != 0) {
-            st.mlr = Mlr(
+            var self: Mlr? = null
+            val m = Mlr(
                 handle = resp.handle,
                 maxPacket = pipe.maxWrite,
                 scope = scope,
-                sendPacket = { pkt -> writeRaw(pkt) },
+                sendPacket = { pkt -> writeRaw(pkt, self) },
                 onData = { data -> st.inbox.send(data) },
                 onFailure = { closeQuietly() },
+                timerOnQueue = false,
             )
+            self = m
+            st.mlr = m
             byMlrHandle[resp.handle and 0x07] = st
         }
         SwLog.i(TAG, "service ${st.code} on handle ${resp.handle} reliable=${resp.reliable != 0}")
@@ -321,7 +332,49 @@ public class MultiLink(
         r
     }
 
-    private suspend fun writeRaw(pkt: ByteArray): Outcome<Unit> = writeLock.withLock { pipe.write(pkt) }
+    /**
+     * Queues [pkt] for the writer and returns at once. The reader calls this too (acks, MLR packets released by
+     * an ack), so it must never wait for a Bluetooth write: a reader stuck in writes stops reading the watch's
+     * acks, the reliable layer then times out and resends what the watch already has, and every message behind
+     * it stalls (field capture 2026-11-27: replies held up to 12 s, then a file download lost).
+     * Ref: Gadgetbridge 160beab41 service/devices/garmin/communicator/v2/MlrCommunicator.java (sendPacket hands the
+     * packet to the BLE transaction queue; the receive path never waits for a write)
+     */
+    private fun writeRaw(pkt: ByteArray, mlr: Mlr? = null): Outcome<Unit> =
+        if (outbox.trySend(Out(pkt, mlr)).isSuccess) Outcome.Ok(Unit) else Outcome.Fail(SwError.Io("multi-link closed"))
+
+    /**
+     * Writes queued packets in order, one at a time. A reliable-layer packet that the watch has acknowledged (or that
+     * a retransmission replaced) while it waited is skipped, and the reliable layer hears about each real write so
+     * its retransmit timer counts from the write, not from queuing. A failed write only drops that packet (the
+     * reliable layer resends): the link closes after [MAX_WRITE_FAILURES] failures in a row; a lost connection
+     * ends it anyway through the reader.
+     * Ref: Gadgetbridge 160beab41 service/btle/BtLEQueue.java:213-215 (a failed write aborts only its transaction)
+     */
+    private suspend fun writeLoop() {
+        var failures = 0
+        for (o in outbox) {
+            val m = o.mlr
+            if (m != null && !m.isOutstanding(o.bytes)) continue
+            val r = pipe.write(o.bytes)
+            if (r is Outcome.Fail) {
+                failures++
+                SwLog.w(TAG, "write failed ($failures in a row): ${r.error}")
+                if (failures >= MAX_WRITE_FAILURES) {
+                    SwLog.w(TAG, "too many failed writes; closing the link")
+                    outbox.close()
+                    closeQuietly()
+                    return
+                }
+                continue
+            }
+            failures = 0
+            m?.onWritten(o.bytes)
+        }
+    }
+
+    /** One queued write; [mlr] is the reliable layer that produced it, if any. */
+    private class Out(val bytes: ByteArray, val mlr: Mlr?)
 
     private suspend fun readLoop() {
         try {
@@ -331,6 +384,7 @@ public class MultiLink(
                 s.mlr?.close()
                 s.inbox.close()
             }
+            outbox.close()
         }
     }
 
@@ -368,13 +422,21 @@ public class MultiLink(
         if (r is MlResponse.Closed && !closingAll) {
             val st = services[r.service]
             if (st != null && st.handle == r.handle) {
-                SwLog.w(TAG, "watch closed service ${r.service}; re-registering")
                 st.mlr?.close()
                 st.mlr = null
                 byHandle.remove(r.handle)
                 byMlrHandle.remove(r.handle and 0x07)
                 st.handle = -1
-                scope.launch { register(st) }
+                if (r.service == MlService.GFDI) {
+                    SwLog.w(TAG, "watch closed GFDI; re-registering")
+                    scope.launch { register(st) }
+                } else {
+                    // Only GFDI comes back on its own: reopening a sensor service the watch closed keeps it running.
+                    // Ref: Gadgetbridge 160beab41 service/devices/garmin/communicator/v2/CommunicatorV2.java:481-489
+                    SwLog.i(TAG, "watch closed service ${r.service}")
+                    services.remove(r.service)
+                    st.inbox.close()
+                }
             }
         }
         control.trySend(r)
@@ -398,6 +460,7 @@ public class MultiLink(
 
     private companion object {
         const val TAG = "garmin.ml"
+        const val MAX_WRITE_FAILURES = 8
     }
 }
 

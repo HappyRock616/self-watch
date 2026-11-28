@@ -140,6 +140,13 @@ public object GfdiReplies {
             /** Download may start. */
             public const val OK: Int = 0
 
+            /**
+             * The watch is busy (for example still sending another file).
+             * Ref: Gadgetbridge 160beab41 service/devices/garmin/messages/status/DownloadRequestStatusMessage.java:40-48
+             * (OK, INDEX_NOT_FOUND, NOT_READABLE, NOT_READY, …)
+             */
+            public const val NOT_READY: Int = 3
+
             /** Parses a body; throws [MalformedException] if short. */
             public fun parse(b: ByteArray): DownloadStatus {
                 val r = ByteReader(b)

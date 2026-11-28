@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import app.selfwatch.R
 import app.selfwatch.activity.ActivityGoals
 import app.selfwatch.activity.TodayLoader
+import app.selfwatch.activity.TodaySteps
 import app.selfwatch.cards.Card
 import app.selfwatch.cards.CardEnv
 import app.selfwatch.cards.CardHost
@@ -25,7 +26,6 @@ import app.selfwatch.cards.SmallFace
 import app.selfwatch.db.Table
 import app.selfwatch.model.food.GoalKind
 import app.selfwatch.model.time.Day
-import app.selfwatch.model.time.DayRange
 import app.selfwatch.model.time.SystemClock
 import app.selfwatch.service.live.LiveReading
 import app.selfwatch.ui.components.BarsView
@@ -40,8 +40,9 @@ import app.selfwatch.ui.R as UiR
 /**
  * Steps (C11, card design standard): today's steps against the user's step goal (else 7,500) with the
  * last 7 days as bars, met / short in color, and the goal line. Small form: a ring with today's steps.
- * While the card is on screen and the watch is connected, the watch's live step count replaces the last
- * sync's ([LiveVitals]). Never pass or fail. The stored id stays `steps_today`.
+ * Today's count comes from [TodaySteps] (the synced total or the watch's higher live count), like every
+ * other step display; while the card is on screen and the watch is connected it asks for live readings
+ * ([LiveVitals]), so the count keeps up. Never pass or fail. The stored id stays `steps_today`.
  */
 object StepsTodayCard : Card<StepsTodayCard.Data>("steps_today", CardTab.ACTIVITY, R.string.card_steps_today, R.string.card_steps_today_summary) {
 
@@ -70,13 +71,10 @@ object StepsTodayCard : Card<StepsTodayCard.Data>("steps_today", CardTab.ACTIVIT
     override val tables: Set<Table> = setOf(Table.DAY_SUMMARY, Table.ACTIVITY, Table.GOAL)
 
     override suspend fun load(env: CardEnv): Data {
-        val days = (WEEK - 1 downTo 0).map { env.day.plusDays(-it) }
-        val range = DayRange(days.first(), days.last())
-        val summary = env.db.summaries.days(range).mapNotNull { s -> s.steps?.let { s.day to it } }.toMap()
-        val minutes = env.db.activity.totalsByDay(range, env.clock.zone()).associate { it.day to it.steps.toInt() }
-        val week = days.map { summary[it] ?: minutes[it] }
-        val own = env.db.goals.goalOn(GoalKind.STEPS, env.day)?.value
         val today = TodayLoader(env.db, env.clock)
+        // Today merged with the live count ([TodaySteps]), the same number every step display shows.
+        val (days, week) = today.steps(env.day)
+        val own = env.db.goals.goalOn(GoalKind.STEPS, env.day)?.value
         return Data(
             week.last(), own ?: ActivityGoals.DEFAULT_STEPS, own != null, days, week,
             distanceM = today.distanceM(env.day).today,
@@ -86,6 +84,8 @@ object StepsTodayCard : Card<StepsTodayCard.Data>("steps_today", CardTab.ACTIVIT
     }
 
     override val needs: Set<DataKind> = setOf(DataKind.STEPS)
+
+    override val liveSteps: Boolean = true
 
     override fun openDetail(host: CardHost): Boolean {
         host.open(app.selfwatch.activity.DailyActivityDetailFragment())
@@ -123,12 +123,7 @@ object StepsTodayCard : Card<StepsTodayCard.Data>("steps_today", CardTab.ACTIVIT
      * Today's steps to show: the watch's live count when [live] is from today ([todayStartSec] on), never
      * lower than the stored count (that can be newer right after a sync); else [stored].
      */
-    fun stepsNow(stored: Int?, live: LiveReading?, todayStartSec: Long): Int? {
-        val l = live?.steps?.takeIf { live.tSec >= todayStartSec } ?: return stored
-        return maxOf(l, stored ?: 0)
-    }
-
-    private const val WEEK = 7
+    fun stepsNow(stored: Int?, live: LiveReading?, todayStartSec: Long): Int? = TodaySteps.merge(stored, live, todayStartSec)
 
     private class Holder(host: CardHost, parent: ViewGroup) : CardView<Data>(CardView.inflate(parent, R.layout.card_activity_steps_today)) {
         private val tile = find<StatTile>(R.id.st_tile)
@@ -152,8 +147,12 @@ object StepsTodayCard : Card<StepsTodayCard.Data>("steps_today", CardTab.ACTIVIT
 
         private fun show(data: Data) {
             val ctx = root.context
-            val now = stepsNow(data.steps, live, SystemClock.today().startSec(SystemClock.zone()))
-            val isLive = now != null && now != data.steps
+            val start = SystemClock.today().startSec(SystemClock.zone())
+            val now = stepsNow(data.steps, live, start)
+            // [Data.steps] already holds the newest live count ([TodaySteps]); "live" when that is what shows.
+            val l = live
+            val liveSteps = l?.steps?.takeIf { l.tSec >= start }
+            val isLive = now != null && liveSteps == now
             val isEmpty = data.isEmpty && now == null
             ActivityVisuals.show(!isEmpty, tile, bars)
             ActivityVisuals.show(isEmpty, empty)

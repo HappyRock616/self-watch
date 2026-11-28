@@ -8,6 +8,7 @@
 package app.selfwatch.service.health
 
 import app.selfwatch.model.health.ActivityMinute
+import app.selfwatch.model.health.HrZoneMath
 import app.selfwatch.model.health.MetricKind
 import app.selfwatch.model.health.MetricSample
 import org.junit.Assert.assertEquals
@@ -16,19 +17,25 @@ import org.junit.Test
 class IntensityClassifierTest {
     private val dev = 3L
     private val t0 = 1_795_600_000L / 60 * 60
-    private val bounds = listOf(89, 106, 124, 142, 159)
+    // Max 187, resting 52: moderate from 106 (40% HRR), vigorous from 133 (60% HRR).
+    private val active = HrZoneMath.activeBounds(187, 52)
 
     private fun minute(i: Int, steps: Int, intensity: Int = 0) = ActivityMinute(dev, t0 + i * 60L, steps, 0, 0, intensity, null)
     private fun hr(i: Int, bpm: Int, sec: Long = 0) = MetricSample(dev, MetricKind.HEART_RATE, t0 + i * 60L + sec, bpm)
 
     private fun levels(minutes: List<ActivityMinute>, hr: List<MetricSample>): Map<Int, Int> {
-        val changed = IntensityClassifier.classify(dev, minutes, hr, bounds).associateBy { it.tSec }
+        val changed = IntensityClassifier.classify(dev, minutes, hr, active).associateBy { it.tSec }
         val all = (minutes.map { it.tSec } + changed.keys).distinct().sorted()
         return all.associate { t -> ((t - t0) / 60).toInt() to (changed[t]?.intensity ?: minutes.first { it.tSec == t }.intensity) }
     }
 
     @Test
-    fun zone2IsModerateZone4IsVigorousBelowIsNot() {
+    fun thresholdsAreAcsm() {
+        assertEquals(listOf(106, 133), active)
+    }
+
+    @Test
+    fun fortyPercentReserveIsModerateSixtyIsVigorousBelowIsNot() {
         val m = listOf(minute(0, 10), minute(1, 80), minute(2, 150), minute(3, 0))
         val h = listOf(hr(0, 100), hr(1, 115), hr(2, 150), hr(3, 104))
         // Minute 3: anxious 104 bpm sitting still is not active.
@@ -49,8 +56,8 @@ class IntensityClassifierTest {
     }
 
     @Test
-    fun zone2HeartRateWithoutAnActivityRowIsAdded() {
-        val out = IntensityClassifier.classify(dev, emptyList(), listOf(hr(5, 120), hr(6, 95)), bounds)
+    fun moderateHeartRateWithoutAnActivityRowIsAdded() {
+        val out = IntensityClassifier.classify(dev, emptyList(), listOf(hr(5, 120), hr(6, 95)), active)
         assertEquals(listOf(ActivityMinute(dev, t0 + 300, 0, 0, 0, 2, null)), out)
     }
 }

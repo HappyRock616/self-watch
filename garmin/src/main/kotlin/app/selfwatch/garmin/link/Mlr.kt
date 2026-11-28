@@ -34,6 +34,10 @@ import kotlinx.coroutines.sync.withLock
  * @param sendPacket writes one packet to the pipe.
  * @param onData receives in-order payload bytes (the service's byte stream).
  * @param onFailure called once if the peer stops acknowledging for [MAX_CONSECUTIVE_TIMEOUTS] timeouts.
+ * @param timerOnQueue true: the retransmit timer starts when a packet is handed to [sendPacket]. False (a link that
+ *   queues writes): the owner calls [onWritten] after each write, and the timer starts at the first real write, so
+ *   time spent in the owner's queue is not mistaken for a lost packet. The owner should also skip packets for which
+ *   [isOutstanding] has become false (acknowledged or resent since) when they reach the front of its queue.
  */
 public class Mlr(
     handle: Int,
@@ -42,7 +46,29 @@ public class Mlr(
     private val sendPacket: suspend (ByteArray) -> Unit,
     private val onData: suspend (ByteArray) -> Unit,
     private val onFailure: suspend () -> Unit = {},
+    private val timerOnQueue: Boolean = true,
 ) {
+    /** The exact packet last handed out for each sequence number while it is unacknowledged (read by the writer). */
+    private val sentPacket = java.util.concurrent.atomic.AtomicReferenceArray<ByteArray?>(SEQ_MOD)
+
+    /**
+     * False when [packet] (a data packet this Mlr handed to [sendPacket]) no longer needs writing: the watch has
+     * acknowledged it, a retransmission replaced it, or this Mlr is closed. Pure acknowledgements are always wanted.
+     */
+    public fun isOutstanding(packet: ByteArray): Boolean {
+        if (packet.size <= HEADER) return !closed
+        if (closed) return false
+        return sentPacket.get(packet[1].toInt() and SEQ_MASK) === packet
+    }
+
+    /** The owner wrote [packet]; starts the retransmit timer if it is not running (only when [timerOnQueue] is false). */
+    public suspend fun onWritten(packet: ByteArray) {
+        if (timerOnQueue || packet.size <= HEADER) return
+        lock.withLock {
+            if (!closed && rtoJob?.isActive != true && lastRcvAck != nextSendSeq) startRtoLocked()
+        }
+    }
+
     private val h = handle and 0x07
     private val lock = Mutex()
 
@@ -160,6 +186,7 @@ public class Mlr(
         var i = lastRcvAck
         while (i != req) {
             sentData[i] = null
+            sentPacket.set(i, null)
             i = (i + 1) % SEQ_MOD
         }
         lastRcvAck = req
@@ -201,10 +228,11 @@ public class Mlr(
             sentData[nextSendSeq] = data
             sentReq[nextSendSeq] = nextRcvSeq
             val pkt = packet(nextRcvSeq, nextSendSeq, data)
+            sentPacket.set(nextSendSeq, pkt)
             nextSendSeq = (nextSendSeq + 1) % SEQ_MOD
             // Carrying the ack in a data packet counts as sending it.
             lastSendAck = nextRcvSeq
-            if (inFlightNow == 0) startRtoLocked()
+            if (inFlightNow == 0 && timerOnQueue) startRtoLocked()
             sendPacket(pkt)
         }
     }
@@ -234,7 +262,12 @@ public class Mlr(
             var i = lastRcvAck
             while (i != nextSendSeq) {
                 val d = sentData[i]
-                if (d != null) sendPacket(packet(sentReq[i], i, d))
+                if (d != null) {
+                    // A new array: copies of the old one still waiting in the owner's queue become stale and are skipped.
+                    val p = packet(sentReq[i], i, d)
+                    sentPacket.set(i, p)
+                    sendPacket(p)
+                }
                 i = (i + 1) % SEQ_MOD
             }
             startRtoLocked()

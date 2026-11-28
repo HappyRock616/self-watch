@@ -15,6 +15,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
@@ -49,6 +50,8 @@ internal class GattOp<T>(
     val immediate: (() -> T)? = null,
     val fatalOnTimeout: Boolean = true,
     val complete: ((GattEvent) -> Outcome<T>?)? = null,
+    /** Times to start again when the stack reports busy (writes without response can fill its buffer). */
+    val busyRetries: Int = 0,
 )
 
 /**
@@ -100,13 +103,22 @@ internal class GattQueue(
         closedWith?.let { p.result.complete(Outcome.Fail(it)); return }
         current = p
         try {
-            val status = try {
-                p.op.start()
-            } catch (e: SecurityException) {
-                SwLog.w(TAG, "${p.op.name}: permission missing", e)
-                p.result.complete(Outcome.Fail(SwError.PermissionMissing(BLUETOOTH_CONNECT)))
-                return
+            var status: Int
+            var attempt = 0
+            while (true) {
+                status = try {
+                    p.op.start()
+                } catch (e: SecurityException) {
+                    SwLog.w(TAG, "${p.op.name}: permission missing", e)
+                    p.result.complete(Outcome.Fail(SwError.PermissionMissing(BLUETOOTH_CONNECT)))
+                    return
+                }
+                val busy = status == GattApi.STATUS_WRITE_BUSY || status == GattApi.STATUS_NOT_STARTED
+                if (!busy || attempt >= p.op.busyRetries || p.result.isCompleted) break
+                attempt++
+                delay(BUSY_RETRY_MS * attempt)
             }
+            if (attempt > 0) SwLog.d(TAG) { "${p.op.name} started after $attempt busy retries (status $status)" }
             if (status != GattApi.STATUS_OK) {
                 p.result.complete(Outcome.Fail(SwError.Io("${p.op.name} not started (status $status)")))
                 return
@@ -161,6 +173,7 @@ internal class GattQueue(
 
     private companion object {
         const val TAG = "GattQueue"
+        const val BUSY_RETRY_MS = 5L
         const val BLUETOOTH_CONNECT = "android.permission.BLUETOOTH_CONNECT"
     }
 }

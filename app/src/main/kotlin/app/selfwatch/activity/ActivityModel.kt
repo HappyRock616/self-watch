@@ -28,6 +28,7 @@ import app.selfwatch.model.time.DayRange
 import app.selfwatch.model.time.SystemClock
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -191,7 +192,7 @@ class ActivityLoader(private val db: SelfWatchDb, private val clock: Clock) {
         val week = db.summaries.days(DayRange(ActivityWeek.start(today), today))
         val s = week.firstOrNull { it.day == today }
         val weekActive = week.sumOf { it.activeMin ?: 0 }
-        return Rings(s?.steps ?: 0, g.steps, weekActive, g.activeMinWeek, s?.activeKcal ?: 0, g.activeKcal)
+        return Rings(TodaySteps.of(s?.steps, today, clock) ?: 0, g.steps, weekActive, g.activeMinWeek, s?.activeKcal ?: 0, g.activeKcal)
     }
 
     /** Consecutive days meeting the step goal (see [ActivityRules.streak]). */
@@ -199,7 +200,7 @@ class ActivityLoader(private val db: SelfWatchDb, private val clock: Clock) {
         val today = clock.today()
         val stepHistory = db.goals.history(GoalKind.STEPS)
         val year = db.summaries.days(DayRange(today.plusDays(-STREAK_DAYS), today))
-        val steps = year.mapNotNull { d -> d.steps?.let { d.day to it } }.toMap()
+        val steps = TodaySteps.patch(year.mapNotNull { d -> d.steps?.let { d.day to it } }.toMap(), clock)
         return ActivityRules.streak(today, steps) { ActivityRules.goalOn(stepHistory, it, ActivityRules.DEFAULT_STEPS) }
     }
 
@@ -216,7 +217,7 @@ class ActivityLoader(private val db: SelfWatchDb, private val clock: Clock) {
         return when (range) {
             TrendRange.WEEK, TrendRange.MONTH -> {
                 val days = DayRange(today.plusDays(if (range == TrendRange.WEEK) -6 else -29), today)
-                ActivityRules.daily(range, days, db.summaries.days(days), goals)
+                ActivityRules.daily(range, days, TodaySteps.patch(db.summaries.days(days), clock), goals)
             }
             TrendRange.YEAR -> {
                 val first = Day.of(today.toLocalDate().withDayOfMonth(1).minusMonths(11))
@@ -256,7 +257,7 @@ class ActivityViewModel(db: SelfWatchDb, clock: Clock) : ViewModel() {
     private val loader = ActivityLoader(db, clock)
 
     /** Screen state. */
-    val state: StateFlow<ActivityUiState> = db.changes.observe(TABLES).conflate()
+    val state: StateFlow<ActivityUiState> = combine(db.changes.observe(TABLES), TodaySteps.changes) { c, _ -> c }.conflate()
         .map {
             try {
                 ActivityUiState(clock.today(), loader.streak(), loading = false)

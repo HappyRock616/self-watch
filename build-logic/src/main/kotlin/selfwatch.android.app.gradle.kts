@@ -4,6 +4,9 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins { id("com.android.application") }
 
+/** Debug build label after the version name (0.0.4db2). Raise the number for each debug pre-release. */
+val DEBUG_SUFFIX = "db"
+
 // G11 release signing. Secrets never live in git: they come from environment variables (CI) or an
 // untracked keystore.properties at the repo root (local). Without them the release build stays unsigned.
 val signingFile = rootProject.file("keystore.properties")
@@ -22,8 +25,8 @@ android {
         applicationId = "app.selfwatch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.0.4"
+        versionCode = 5
+        versionName = "0.0.5"
         // The app's name. Debug builds put the version first ("0.0.3db Self Watch", db = debug) so the
         // launcher never cuts the part that tells builds apart.
         resValue("string", "app_name", "Self Watch")
@@ -49,7 +52,10 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
-            resValue("string", "app_name", "${defaultConfig.versionName}db Self Watch")
+            // Test builds: "db" plus a build number, so each GitHub debug pre-release (tag v<version><suffix>) is a new
+            // version to Obtainium and the installed app matches its tag.
+            versionNameSuffix = DEBUG_SUFFIX
+            resValue("string", "app_name", "${defaultConfig.versionName}$DEBUG_SUFFIX Self Watch")
         }
     }
     buildFeatures { resValues = true }

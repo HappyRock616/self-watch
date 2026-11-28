@@ -18,6 +18,7 @@ import app.selfwatch.activity.ActivityGoals
 import app.selfwatch.activity.ActivityLoader
 import app.selfwatch.activity.ActivityRules
 import app.selfwatch.activity.ActivityWeek
+import app.selfwatch.activity.TodaySteps
 import app.selfwatch.activity.IntensityMath
 import app.selfwatch.activity.Sports
 import app.selfwatch.activity.WorkoutDetailFragment
@@ -154,11 +155,13 @@ object StreaksCard : TrendCard("streaks", CardTab.ACTIVITY, R.string.card_streak
 
     override val needs: Set<DataKind> = setOf(DataKind.STEPS)
 
+    override val liveSteps: Boolean = true
+
     override suspend fun load(env: CardEnv): TrendData {
         val streak = ActivityLoader(env.db, env.clock).streak()
         val today = env.clock.today()
         val days = (DOTS - 1 downTo 0).map { today.plusDays(-it) }
-        val steps = env.db.summaries.days(DayRange(days.first(), days.last())).mapNotNull { s -> s.steps?.let { s.day to it } }.toMap()
+        val steps = TodaySteps.patch(env.db.summaries.days(DayRange(days.first(), days.last())).mapNotNull { s -> s.steps?.let { s.day to it } }.toMap(), env.clock)
         val history = env.db.goals.history(GoalKind.STEPS)
         val met = days.map { d -> steps[d]?.let { if (it >= ActivityRules.goalOn(history, d, ActivityRules.DEFAULT_STEPS)) 1.0 else 0.0 } }
         return TrendData(streak.toDouble(), units = env.units, extras = met + days.map { it.yyyymmdd.toDouble() })

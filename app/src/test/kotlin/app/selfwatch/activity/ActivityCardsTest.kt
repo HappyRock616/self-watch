@@ -166,6 +166,8 @@ class ActivityCardsTest {
     fun trainingLoadAndEasyHardFromZones() = runBlocking {
         val db = TestDb.fresh(ctx)
         db.settings.setInt(SettingKeys.PROFILE_BIRTH_YEAR, 2026 - 40) // max 180
+        // These numbers are for zones as % of max HR (picked by the user; the default is % of HR reserve).
+        db.settings.set(app.selfwatch.service.health.HrZoneStore.METHOD_KEY, app.selfwatch.model.health.HrZoneMethod.MAX_HR.code)
         // Tuesday: 30 minutes with a reading a minute at 150 bpm (83%, zone 4) → load 120, all hard.
         val tue = at(monday.plusDays(1), 18)
         db.workouts.insert(workout(tue, Sports.RUNNING, null, durationSec = 1_800, avgHr = 140, distanceM = 5_000))
@@ -239,6 +241,7 @@ class ActivityCardsTest {
     fun overlaySeriesAndLayers() = runBlocking {
         val db = TestDb.fresh(ctx)
         db.settings.setInt(SettingKeys.PROFILE_BIRTH_YEAR, 2026 - 40)
+        db.settings.set(app.selfwatch.service.health.HrZoneStore.METHOD_KEY, app.selfwatch.model.health.HrZoneMethod.MAX_HR.code)
         val tue = at(monday.plusDays(1), 18)
         db.workouts.insert(workout(tue, Sports.RUNNING, null, durationSec = 1_800, avgHr = 150))
         db.activity.insert((0 until 10).map { minute(tue + it * 60L, 3) })

@@ -101,6 +101,15 @@ class ActivityStatsTest {
     }
 
     @Test
+    fun aMaximumRaisedByAWorkoutIsNamedSo() {
+        val zones = app.selfwatch.model.health.HrZoneSet(
+            app.selfwatch.model.health.HrZoneMethod.HRR, 186, app.selfwatch.model.health.MaxHrOrigin.WORKOUT,
+            60, app.selfwatch.model.health.RestingHrOrigin.MEASURED, listOf(123, 136, 148, 161, 173), manual = false,
+        )
+        assertEquals(MaxHr(186, MaxHrSource.WORKOUT), MaxHr.of(zones))
+    }
+
+    @Test
     fun zoneBoundaries() {
         // Max 200: 100 bpm is 50%, 120 is 60% …
         assertEquals(0, HrZones.zoneOf(99, 200))

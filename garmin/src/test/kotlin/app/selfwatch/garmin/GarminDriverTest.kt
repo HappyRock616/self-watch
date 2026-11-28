@@ -221,6 +221,24 @@ class GarminDriverTest {
     }
 
     @Test
+    fun strayChunkIsAcceptedSoTheWatchStopsResending() = runTest {
+        // Field capture 2026-11-27: after our download gave up, a bare NAK made the watch resend one
+        // chunk ~3 times a second for 5 hours. Answer like Gadgetbridge: ACK, OK, offset + length.
+        val r = rig()
+        val job = connect(r)
+        r.awaitReady()
+        r.watch.sendGfdi(GfdiMessage.FileTransferData(0, 0x1234, 0, Bytes(ByteArray(80))))
+        advanceUntilIdle()
+        val reply = r.watch.fromPhone.filterIsInstance<GfdiMessage.Response>().single { it.originalId == GfdiId.FILE_TRANSFER_DATA }
+        assertEquals(GfdiStatus.ACK, reply.status)
+        val st = GfdiReplies.TransferStatus.parse(reply.extra.toByteArray())
+        assertEquals(GfdiReplies.TransferStatus.OK, st.status)
+        assertEquals(80, st.nextOffset)
+        r.disconnect()
+        job.join()
+    }
+
+    @Test
     fun batteryBecomesEventAndInfo() = runTest {
         val r = rig()
         val events = Collections.synchronizedList(ArrayList<WatchEvent>())
@@ -232,6 +250,24 @@ class GarminDriverTest {
         assertTrue(WatchEvent.Battery(87) in events)
         assertEquals(87, r.driver.info.value?.batteryPct)
         assertTrue(r.watch.fromPhone.any { it is GfdiMessage.Response && it.originalId == GfdiId.BATTERY_STATUS && it.status == GfdiStatus.ACK })
+        r.disconnect()
+        job.join()
+    }
+
+    @Test
+    fun aBusyWatchStopsTheSyncAndTheRetryFetchesTheFiles() = runTest {
+        // Field capture 2026-11-27: every download got NOT_READY for hours and nothing retried or said why.
+        val r = rig()
+        r.watch.notReadyDownloads = 1
+        val job = connect(r)
+        r.awaitReady()
+        val first = r.driver.sync(SyncReason.USER)
+        assertTrue(((first as Outcome.Fail).error as SwError.Protocol).detail.contains(app.selfwatch.garmin.files.FileTransfers.NOT_READY))
+        assertEquals(0, r.sink.batches().size)
+        // The driver retries on its own after two minutes.
+        advanceTimeBy(2 * 60_000L + 1_000)
+        advanceUntilIdle()
+        assertEquals(3, r.sink.batches().size)
         r.disconnect()
         job.join()
     }

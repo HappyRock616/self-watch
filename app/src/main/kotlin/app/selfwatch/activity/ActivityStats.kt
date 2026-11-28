@@ -42,8 +42,8 @@ data class DayIntensity(val moderateMin: Int, val vigorousMin: Int) {
 /**
  * Intensity minutes and active days (catalogue C10 and C15).
  *
- * Intensity minutes are minutes in heart-rate zone 2 and up (`IntensityClassifier`): 2 marks a moderate
- * minute (zones 2–3), 3 a vigorous one (zones 4–5); 0 and 1 are still and moving. A minute recorded by two
+ * Intensity minutes follow ACSM (`IntensityClassifier`): 2 marks a moderate minute (40–59% of heart-rate
+ * reserve), 3 a vigorous one (60% and up); 0 and 1 are still and moving. A minute recorded by two
  * watches counts once, at the higher intensity. The weekly target is the user's active-minutes goal
  * (minutes per week, default 300; [ActivityGoals]); WHO 2020's minimum of 150 is shown as a note.
  */
@@ -145,6 +145,9 @@ enum class MaxHrSource {
 
     /** No birth year: [HrZones.DEFAULT_MAX_HR] (220 − 40). */
     DEFAULT,
+
+    /** The highest workout heart rate of the last year, above 220 − age. */
+    WORKOUT,
 }
 
 /** The maximum heart rate used for the zones and where it came from. */
@@ -158,14 +161,15 @@ data class MaxHr(val bpm: Int, val source: MaxHrSource) {
                 app.selfwatch.model.health.MaxHrOrigin.MANUAL -> MaxHrSource.STORED
                 app.selfwatch.model.health.MaxHrOrigin.AGE -> MaxHrSource.AGE
                 app.selfwatch.model.health.MaxHrOrigin.DEFAULT -> MaxHrSource.DEFAULT
+                app.selfwatch.model.health.MaxHrOrigin.WORKOUT -> MaxHrSource.WORKOUT
             },
         )
     }
 }
 
 /**
- * Heart-rate zones: the zones in use (`HrZoneStore`, Garmin-style: auto % of max HR by default, % of
- * heart-rate reserve or bounds set by hand in Goals › Heart-rate zones). The bounds-free forms take a
+ * Heart-rate zones: the zones in use (`HrZoneStore`, Garmin-style: auto % of heart-rate reserve by default, % of
+ * max HR or bounds set by hand in Goals › Heart-rate zones). The bounds-free forms take a
  * maximum heart rate and use the default % of max (50, 60, 70, 80, 90%).
  *
  * **Training load** (C19) is the zone-weighted minutes: minutes in zone 1 × 1 + … + zone 5 × 5 (zone 0

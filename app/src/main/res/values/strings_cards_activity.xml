@@ -67,6 +67,7 @@
     <string name="tl_source_age">220 minus your age</string>
     <string name="tl_source_stored">your setting</string>
     <string name="tl_source_default">add your birth year in Profile for a closer number</string>
+    <string name="tl_source_workout">your highest workout heart rate</string>
     <string name="tl_empty">No workouts with heart rate in the last 6 weeks. Workouts from your watch show up here.</string>
     <string name="tl_description">Weekly effort so far: %1$s. Recent weeks: %2$s. Double tap to see training and recovery.</string>
 

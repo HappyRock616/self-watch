@@ -43,7 +43,9 @@ import java.util.zip.GZIPOutputStream
  * [responseTimeoutMs] the watch gets "network request timed out". At most [maxPending] requests wait at once.
  *
  * Requests the watch makes for GPS ephemeris ([GpsAssist.isEphemerisRequest]) carry the extra header
- * [EPHEMERIS_HEADER] = "1" so the app can answer them from its cached file instead of the network.
+ * [EPHEMERIS_HEADER] = "1" so the app can answer them from its cached file instead of the network. Other requests to
+ * Garmin's servers ([isGarminHost]) never reach the app: weather requests are answered at once from [weatherWeb] when
+ * it has a forecast, everything else at once with "timed out".
  *
  * **Requests:** method (UNKNOWN → GET); headers from the Monkey C dictionary, with Connect IQ's content-type
  * codes "0" → `application/x-www-form-urlencoded`, "1" → `application/json`; the body is the Monkey C value
@@ -75,6 +77,7 @@ public class WebRequestHandler(
     private val responseTimeoutMs: Long = 30_000,
     private val maxPending: Int = 16,
     private val defaultMaxResponse: Int = DEFAULT_MAX_RESPONSE,
+    private val weatherWeb: WeatherWeb? = null,
 ) : GfdiHandler {
     private class Pending(
         val session: GarminSessionContext,
@@ -134,6 +137,71 @@ public class WebRequestHandler(
 
     private fun onHttp(http: HttpService, pbRequestId: Int, session: GarminSessionContext): PbResult? {
         val caps = session.capabilities
+        // Garmin's own servers are never contacted. Answer at once, in the same turn as the status, with "timed out"
+        // as Gadgetbridge does: the watch sends a burst of these on every connect (weather, app store, push tokens)
+        // and an answer that goes through the app arrives late. GPS ephemeris is the one exception (the app fetches it).
+        // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/FirewallInterceptor.java:78-84
+        // (Garmin domains blocked, null answer) and HttpHandler.java:110-116 (null → NETWORK_REQUEST_TIMED_OUT);
+        // commit e05002073 (TIMED_OUT rather than UNKNOWN "to improve error handling in some watch apps").
+        val url = when {
+            http.hasConnectIqHttpRequest() -> http.connectIqHttpRequest.url
+            http.hasRawResourceRequest() -> http.rawResourceRequest.url
+            else -> null
+        }
+        if (url != null && isGarminHost(url) && !GpsAssist.isEphemerisRequest(url)) {
+            // Sign-in token requests get fake tokens when fake sign-in is on for the watch (otherwise "timed out"
+            // below, as the reference answers with fake OAuth off). Ref: OauthWeb.
+            if (http.hasRawResourceRequest() && session.auth.allowFakeOAuth && OauthWeb.supports(url)) {
+                val r = http.rawResourceRequest
+                // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/OauthInterceptor.java:59-62 (POST only)
+                val json = if (r.method == HttpProto.HttpMethod.POST) {
+                    val body = when {
+                        r.hasBody() -> r.body
+                        !r.rawBody.isEmpty -> r.rawBody.toStringUtf8()
+                        else -> null
+                    }
+                    OauthWeb.answer(url, body)
+                } else {
+                    null
+                }
+                if (json != null) {
+                    SwLog.i(TAG, "sign-in token request answered on the phone (fake sign-in): ${safeUrl(url)}")
+                    val gzip = r.headersList.any { it.key.equals("accept-encoding", ignoreCase = true) && it.value.contains("gzip") }
+                    val reply = answer(Pending(session, pbRequestId, null, r, gzip), WatchCommand.WebResponse(0, 200, json, "application/json"))
+                    return PbResult.Reply(Smart.newBuilder().setConnectIqHttpService(reply).build())
+                }
+            }
+            // Weather requests are answered from the latest forecast (HTTP 200 JSON), as the reference's
+            // WeatherInterceptor does; without weather they fall through to "timed out" below.
+            // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/HttpHandler.java:60-70 (WeatherInterceptor first),
+            // 110-123 and 238-252 (null → TIMED_OUT, else createRawResponse / createWebResponse)
+            val ww = weatherWeb
+            if (ww != null && ww.supports(url)) {
+                val json = ww.answer(url)
+                if (json != null) {
+                    SwLog.i(TAG, "weather request answered on the phone: ${safeUrl(url)}")
+                    val p = if (http.hasRawResourceRequest()) {
+                        val r = http.rawResourceRequest
+                        // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/HttpHandler.java:189 (gzip on accept-encoding)
+                        val gzip = r.headersList.any { it.key.equals("accept-encoding", ignoreCase = true) && it.value.contains("gzip") }
+                        Pending(session, pbRequestId, null, r, gzip)
+                    } else {
+                        Pending(session, pbRequestId, http.connectIqHttpRequest, null, false)
+                    }
+                    // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/WeatherInterceptor.java:177-181
+                    // (status 200, Content-Type application/json)
+                    val reply = answer(p, WatchCommand.WebResponse(0, 200, json, "application/json"))
+                    return PbResult.Reply(Smart.newBuilder().setConnectIqHttpService(reply).build())
+                }
+            }
+            SwLog.i(TAG, "Garmin server request answered on the phone (not sent): ${safeUrl(url)}")
+            val e = if (http.hasRawResourceRequest()) {
+                rawError(HttpProto.RawResourceResponse.Status.NETWORK_REQUEST_TIMED_OUT)
+            } else {
+                webError(HttpProto.WebResponse.Status.NETWORK_REQUEST_TIMED_OUT)
+            }
+            return PbResult.Reply(Smart.newBuilder().setConnectIqHttpService(e).build())
+        }
         return when {
             http.hasConnectIqHttpRequest() -> {
                 if (GarminCapability.CONNECTIQ_HTTP !in caps) return null
@@ -407,5 +475,17 @@ public class WebRequestHandler(
 
         /** The URL without query and fragment, for logs (the network log never stores queries). */
         private fun safeUrl(url: String): String = url.substringBefore('?').substringBefore('#')
+
+        /** True for Garmin's servers (`*.garmin.com`, `*.garmin.cn`, `*.dciwx.com`), the domains Gadgetbridge never contacts. */
+        public fun isGarminHost(url: String): Boolean {
+            val host = try {
+                java.net.URI(url).host
+            } catch (e: java.net.URISyntaxException) {
+                null
+            }?.lowercase(java.util.Locale.ROOT) ?: return false
+            return GARMIN_DOMAINS.any { host == it || host.endsWith(".$it") }
+        }
+
+        private val GARMIN_DOMAINS = listOf("garmin.com", "garmin.cn", "dciwx.com")
     }
 }

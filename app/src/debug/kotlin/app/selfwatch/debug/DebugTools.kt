@@ -9,21 +9,18 @@ package app.selfwatch.debug
 
 import android.app.Activity
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.fragment.app.Fragment
 import app.selfwatch.R
-import app.selfwatch.SelfWatchApp
-import app.selfwatch.ble.log.BleLog
 import app.selfwatch.devices.DevicesUi
-import app.selfwatch.devices.FileShare
-import app.selfwatch.log.LogSinks
+import app.selfwatch.log.LogExport
 import app.selfwatch.me.MeViews
 import app.selfwatch.me.SwitchRow
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
-import java.io.File
 
 /**
  * Developer tools, debug builds only. `src/release` has a stub with the same functions that adds
@@ -41,12 +38,11 @@ object DebugTools {
         parent.addView(card, index)
         val capture: MaterialSwitch = card.findViewById(R.id.debug_capture)
         capture.setOnCheckedChangeListener { button, checked -> if (button.isPressed) onCapture(checked) }
-        card.findViewById<MaterialButton>(R.id.debug_share_capture).setOnClickListener {
-            share(fragment, BleLog.forContext(fragment.requireContext()).dir, "application/octet-stream", "Self Watch Bluetooth capture")
-        }
+        // One button: the logs and the Bluetooth capture in one zip in Download/Self Watch (Android's
+        // share sheet often fails with several files).
+        card.findViewById<MaterialButton>(R.id.debug_share_capture).visibility = View.GONE
         card.findViewById<MaterialButton>(R.id.debug_share_logs).setOnClickListener {
-            (fragment.requireContext().applicationContext as? SelfWatchApp)?.logFile?.flush()
-            share(fragment, LogSinks.dir(fragment.requireContext()), "text/plain", "Self Watch logs")
+            LogExport.run(fragment.requireActivity(), fragment.viewLifecycleOwner, withCapture = true)
         }
         return { on -> if (capture.isChecked != on) capture.isChecked = on }
     }
@@ -80,11 +76,5 @@ object DebugTools {
             true
         }
         return { on -> item.isChecked = on }
-    }
-
-    private fun share(fragment: Fragment, dir: File, mime: String, subject: String) {
-        val ctx = fragment.requireContext()
-        val intent = FileShare.intent(ctx, FileShare.filesIn(dir), mime, subject, ctx.getString(R.string.devices_share_title))
-        if (intent == null || !FileShare.start(ctx, intent)) DevicesUi.toast(ctx, ctx.getString(R.string.devices_share_none))
     }
 }

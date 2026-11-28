@@ -127,7 +127,11 @@
         <item>Protocol Buffers (lite)|BSD 3-Clause License</item>
     </string-array>
     <string name="about_logs">Logs</string>
-    <string name="about_logs_help">The app keeps a short log on this phone. Export it to share with a developer when something goes wrong; it holds no health values.</string>
+    <string name="about_logs_help">The app keeps a short log on this phone. Export saves it as one zip file in Download/Self Watch, ready to share; the log holds no health values.</string>
+    <string name="log_export_title">Logs exported</string>
+    <string name="log_export_saved">Saved to %1$s. Open it from the Files app, or share it now.</string>
+    <string name="log_export_not_saved">Could not save to Downloads. Share it instead.</string>
+    <string name="log_export_share">Share</string>
     <string name="about_export_logs">Export logs</string>
 
     <!-- Food data -->

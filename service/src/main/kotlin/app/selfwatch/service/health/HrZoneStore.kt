@@ -22,7 +22,8 @@ import kotlin.math.roundToInt
 
 /**
  * The heart-rate zones in use ([HrZoneMath] rules) from the settings and the stored data: auto by
- * default (maximum 220 − age; resting from the watch), with manual override.
+ * default (% of heart-rate reserve; maximum 220 − age, raised to the highest workout heart rate of the
+ * last year; resting from the watch), with manual override.
  */
 public class HrZoneStore(private val db: SelfWatchDb, private val clock: Clock) {
 
@@ -56,31 +57,55 @@ public class HrZoneStore(private val db: SelfWatchDb, private val clock: Clock) 
     }
 
     /**
-     * Re-marks every stored minute with the zones in use (after the user changes them, and once after
-     * the update to 0.0.4), rebuilds the day summaries that changed and records the zones applied.
-     * Automatic drift (a new maximum, a new resting average) applies to new data only, as on Garmin.
+     * Re-marks every stored minute with the active-minute thresholds in use (after the user changes the
+     * zones, and once whenever [HrZoneMath.RULES_VERSION] changes), rebuilds the day summaries that
+     * changed and records what was applied. Automatic drift (a new maximum, a new resting average)
+     * applies to new data only, as on Garmin.
      */
     public suspend fun applyToHistory(summaries: SummaryBuilder) {
         val zones = current()
         db.activity.span()?.let { span ->
             val today = clock.today()
-            val days = IntensityClassifier.reclassify(db, span, zones.bounds, clock.zone())
+            val days = IntensityClassifier.reclassify(db, span, zones.activeBounds, clock.zone())
             summaries.refresh(days.filterTo(HashSet()) { it <= today })
         }
-        db.settings.set(APPLIED_KEY, zones.method.code + "|" + HrZoneMath.format(zones.bounds))
+        db.settings.set(APPLIED_KEY, signature(zones))
     }
 
-    /** True until [applyToHistory] has run once. */
-    public suspend fun historyPending(): Boolean = db.settings.get(APPLIED_KEY) == null
+    /**
+     * Once, on the update to the ACSM rules: a "max" method saved while % of max was the default (before
+     * [HrZoneMath.RULES_VERSION] existed) becomes heart-rate reserve, the new default. Zones set by hand are
+     * kept. A "max" picked after this update is never changed. Returns true when it switched.
+     */
+    public suspend fun upgradeOldDefault(): Boolean {
+        val s = db.settings
+        val applied = s.get(APPLIED_KEY) ?: return false
+        if (applied.startsWith(HrZoneMath.RULES_VERSION + "|")) return false
+        if (s.get(METHOD_KEY) != HrZoneMethod.MAX_HR.code || HrZoneMath.parse(s.get(BOUNDS_KEY)) != null) return false
+        s.set(METHOD_KEY, HrZoneMethod.HRR.code)
+        return true
+    }
 
-    /** The maximum heart rate for a typed-in [manual] value (null: 220 − age). */
-    public suspend fun maxHr(manual: Int?): Pair<Int, MaxHrOrigin> =
-        HrZoneMath.maxHr(manual, db.settings.getInt(SettingKeys.PROFILE_BIRTH_YEAR), clock.today().year)
+    /**
+     * True when stored history was never marked, or was marked under older rules (the applied
+     * signature lacks the current [HrZoneMath.RULES_VERSION]). Drift in the auto values alone does not
+     * make it pending.
+     */
+    public suspend fun historyPending(): Boolean =
+        db.settings.get(APPLIED_KEY)?.startsWith(HrZoneMath.RULES_VERSION + "|") != true
+
+    /** The maximum heart rate for a typed-in [manual] value (null: 220 − age, raised by workouts). */
+    public suspend fun maxHr(manual: Int?): Pair<Int, MaxHrOrigin> = HrZoneMath.maxHr(
+        manual,
+        db.settings.getInt(SettingKeys.PROFILE_BIRTH_YEAR),
+        clock.today().year,
+        if (manual != null && manual in HrZoneMath.MAX_RANGE) null else highestWorkoutHr(),
+    )
 
     /** The resting heart rate for a typed-in [manual] value (null: the watch's 7-day average). */
     public suspend fun restingHr(manual: Int?): Pair<Int, RestingHrOrigin> = HrZoneMath.restingHr(manual, measuredRestingHr())
 
-    /** The highest heart rate of a workout in the last year, or null (offered as a suggested maximum). */
+    /** The highest heart rate of a workout in the last year, or null (raises the auto maximum). */
     public suspend fun highestWorkoutHr(): Int? {
         val today = clock.today()
         return db.workouts.forExport(DayRange(today.plusDays(-DETECT_DAYS), today), clock.zone())
@@ -97,7 +122,7 @@ public class HrZoneStore(private val db: SelfWatchDb, private val clock: Clock) 
 
     /** Setting keys. */
     public companion object {
-        /** [HrZoneMethod.code]; absent: % of max HR. */
+        /** [HrZoneMethod.code]; absent: % of heart-rate reserve (the user never picked one). */
         public const val METHOD_KEY: String = "zones.method"
 
         /** A maximum heart rate typed in by the user (absent: auto). Same key as before 0.0.4. */
@@ -109,8 +134,13 @@ public class HrZoneStore(private val db: SelfWatchDb, private val clock: Clock) 
         /** Zone bounds set by hand, "z1,z2,z3,z4,z5" (absent: auto). */
         public const val BOUNDS_KEY: String = "zones.bounds"
 
-        /** The zones last used to work out the stored intensity minutes ("method|z1,…"). */
+        /** What last marked the stored intensity minutes ("rules|method|z1,…|moderate,vigorous"). */
         public const val APPLIED_KEY: String = "zones.applied"
+
+        /** The [APPLIED_KEY] value for [zones] under the current rules. */
+        public fun signature(zones: HrZoneSet): String =
+            HrZoneMath.RULES_VERSION + "|" + zones.method.code + "|" + HrZoneMath.format(zones.bounds) + "|" +
+                HrZoneMath.format(zones.activeBounds)
 
         private const val DETECT_DAYS = 365
         private const val RESTING_DAYS = 7L

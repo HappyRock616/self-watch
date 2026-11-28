@@ -105,6 +105,7 @@ object TrainingLoadCard : Card<TrainingLoadCard.Data>("training_load", CardTab.A
         MaxHrSource.STORED -> R.string.tl_source_stored
         MaxHrSource.AGE -> R.string.tl_source_age
         MaxHrSource.DEFAULT -> R.string.tl_source_default
+        MaxHrSource.WORKOUT -> R.string.tl_source_workout
     }
 
     private class Holder(host: CardHost, parent: ViewGroup) : StatCardView<Data>(

@@ -15,6 +15,7 @@ import app.selfwatch.model.result.Outcome
 import app.selfwatch.model.result.SwError
 import app.selfwatch.model.watch.WatchCommand
 import app.selfwatch.model.watch.WatchEvent
+import kotlinx.coroutines.sync.withPermit
 import app.selfwatch.service.device.WatchLink
 import app.selfwatch.service.device.WebRequestHandler
 import kotlinx.coroutines.CoroutineScope
@@ -114,25 +115,35 @@ public class WebRequestRouter(
 ) : WebRequestHandler {
     private val pending = HashMap<Long, Job>()
 
+    // At most [maxConcurrent] requests run; later ones wait their turn instead of failing, as Internet Helper queues
+    // Gadgetbridge's requests on a 4-thread pool (Ref: Internethelper aidl/http/HttpService.kt:69,123).
+    private val running = kotlinx.coroutines.sync.Semaphore(maxConcurrent)
+
     override suspend fun onWebRequest(from: WatchLink, event: WatchEvent.WebRequest) {
         val key = (from.deviceId shl 32) or (event.requestId.toLong() and 0xFFFFFFFFL)
-        val busy = synchronized(pending) {
+        val full = synchronized(pending) {
             pending.values.removeAll { !it.isActive }
-            pending.size >= maxConcurrent
+            pending.size >= MAX_WAITING
         }
-        if (busy) {
-            SwLog.i(TAG, "too many web requests at once")
-            from.send(error(event.requestId, WebStatus.FAILED))
+        if (full) {
+            SwLog.i(TAG, "too many web requests waiting")
+            send(from, error(event.requestId, WebStatus.FAILED))
             return
         }
         val job = scope.launch {
             try {
-                from.send(answer(event))
+                val r = running.withPermit { answer(event) }
+                send(from, r)
             } finally {
                 synchronized(pending) { pending.remove(key) }
             }
         }
         synchronized(pending) { pending.put(key, job)?.cancel() }
+    }
+
+    private suspend fun send(from: WatchLink, r: WatchCommand.WebResponse) {
+        val s = from.send(r)
+        if (s is Outcome.Fail) SwLog.w(TAG, "web answer ${r.requestId} not delivered: ${s.error}")
     }
 
     /** The response to [req] (does the request). */
@@ -224,6 +235,9 @@ public class WebRequestRouter(
 
         /** Requests running at once. */
         public const val MAX_CONCURRENT: Int = 4
+
+        /** Requests waiting or running at once; the watch's own limit is 16 (garmin WebRequestHandler.maxPending). */
+        public const val MAX_WAITING: Int = 16
 
         /** Header the garmin driver adds to the watch's GPS ephemeris requests (value "1"); never sent out. */
         public const val EPHEMERIS_HEADER: String = "X-SelfWatch-Ephemeris"

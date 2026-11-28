@@ -59,6 +59,7 @@ import app.selfwatch.model.watch.WatchDriver
 import app.selfwatch.model.watch.WatchEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
@@ -75,6 +76,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
@@ -107,16 +109,32 @@ public class GarminDriver(
 ) : WatchDriver {
     private val _info = MutableStateFlow<DeviceInfo?>(null)
     private val _state = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
-    private val _events = MutableSharedFlow<WatchEvent>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    // Events the app must not miss (web requests, find-my-phone, calls, app messages): a large buffer that never drops
+    // silently. A dropped web request left the watch waiting 30 s. Live readings, about one a second, go to their own
+    // small buffer where the newest wins, so a burst of them can never push an important event out.
+    private val _events = MutableSharedFlow<WatchEvent>(extraBufferCapacity = 512)
+    private val _liveEvents = MutableSharedFlow<WatchEvent>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val _session = MutableStateFlow(SessionState.DISCONNECTED)
     private val _securePairing = MutableStateFlow(false)
 
     @Volatile
     private var live: Live? = null
 
+    /** When a stuck watch transfer last made us reopen the link (survives the reopen; 0 = never). */
+    @Volatile
+    private var lastLinkResetSec: Long = 0
+
     override val info: StateFlow<DeviceInfo?> get() = _info
     override val state: StateFlow<ConnectionState> get() = _state
-    override val events: Flow<WatchEvent> get() = _events
+    override val events: Flow<WatchEvent> = merge(_events, _liveEvents)
+
+    private fun emitEvent(event: WatchEvent) {
+        if (event is WatchEvent.LiveHeartRate || event is WatchEvent.LiveSteps) {
+            _liveEvents.tryEmit(event)
+        } else if (!_events.tryEmit(event)) {
+            SwLog.w(TAG, "event queue full; dropped ${event::class.simpleName}")
+        }
+    }
 
     /** Protocol-level state (finer than [state]). */
     public val sessionState: StateFlow<SessionState> get() = _session
@@ -235,7 +253,11 @@ public class GarminDriver(
 
     override suspend fun send(cmd: WatchCommand): Outcome<Unit> {
         val l = live ?: return Outcome.Fail(SwError.NotConnected(deviceId))
-        if (_session.value < SessionState.READY) return Outcome.Fail(SwError.NotConnected(deviceId))
+        // An answer to the watch's own web request may go as soon as the session is configured: the watch asks during
+        // the handshake, and refusing the answer left it waiting 30 s. Gadgetbridge answers in onMessage whatever the
+        // init state (Ref: 160beab41 service/devices/garmin/GarminSupport.java:463-534).
+        val minState = if (cmd is WatchCommand.WebResponse) SessionState.CONFIGURED else SessionState.READY
+        if (_session.value < minState) return Outcome.Fail(SwError.NotConnected(deviceId))
         for (h in handlers) h.command(cmd, l)?.let { return it }
         return when (cmd) {
             WatchCommand.SyncTime -> l.ch.send(GfdiMessage.SystemEvent(SystemEventType.TIME_UPDATED, 0))
@@ -272,7 +294,13 @@ public class GarminDriver(
         val files: FileStore,
     ) : GarminSessionContext {
         val ch = GfdiChannel(transport, scope)
-        override val transfers = FileTransfers(ch, config.chunkTimeoutMs, config.requestTimeoutMs)
+        override val transfers = FileTransfers(ch, config.chunkTimeoutMs, config.requestTimeoutMs, config.downloadRequestTimeoutMs)
+
+        init {
+            // File chunks skip the handler queue (GfdiChannel.chunkSink); one no download is waiting for is answered
+            // so the watch can finish the file (FileTransfers.answerStray).
+            ch.chunkSink = { m -> if (!transfers.onChunk(m)) transfers.answerStray(m) }
+        }
         private val syncGate = Any()
         private var running: Deferred<Outcome<SyncReport>>? = null
         override val auth = AuthPolicy(config.fakeAuth)
@@ -292,7 +320,7 @@ public class GarminDriver(
         override val sessionState: SessionState get() = _session.value
 
         override fun emit(event: WatchEvent) {
-            _events.tryEmit(event)
+            emitEvent(event)
         }
 
         suspend fun openAppChannel() {
@@ -341,7 +369,9 @@ public class GarminDriver(
                         _info.value = _info.value?.copy(batteryPct = m.percent)
                     }
                 }
-                is GfdiMessage.FileTransferData -> if (!transfers.onChunk(m)) ch.reply(m.id, GfdiStatus.NAK)
+                // Normally taken by the channel's chunk sink before the queue; kept for safety. Never a bare NAK
+                // (it made the watch resend one chunk for 5.5 hours): see FileTransfers.answerStray.
+                is GfdiMessage.FileTransferData -> if (!transfers.onChunk(m)) transfers.answerStray(m)
                 is GfdiMessage.FileAvailable -> {
                     ch.reply(m.id)
                     if (m.entry.kind != null) startSync(SyncReason.WATCH_REQUEST)
@@ -364,7 +394,7 @@ public class GarminDriver(
                     SwLog.w(TAG, "watch asked for Garmin secure pairing (message ${m.id}); not supported (R2)")
                     if (!_securePairing.value) {
                         _securePairing.value = true
-                        _events.tryEmit(WatchEvent.SecurePairingRequired)
+                        emitEvent(WatchEvent.SecurePairingRequired)
                     }
                     ch.reply(m.id, GfdiStatus.UNSUPPORTED)
                 }
@@ -474,13 +504,55 @@ public class GarminDriver(
             scope.async { syncSafely(reason) }.also { running = it }
         }
 
-        private suspend fun syncSafely(reason: SyncReason): Outcome<SyncReport> = try {
-            syncOnce(reason)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            SwLog.e(TAG, "sync failed", e)
-            Outcome.Fail(SwError.Io("sync failed"))
+        private suspend fun syncSafely(reason: SyncReason): Outcome<SyncReport> {
+            val r = try {
+                syncOnce(reason)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SwLog.e(TAG, "sync failed", e)
+                Outcome.Fail(SwError.Io("sync failed"))
+            }
+            afterSync(r)
+            return r
+        }
+
+        /** Failed syncs in a row (this connection); drives [afterSync]'s retries. */
+        private var syncFailures = 0
+        private var retryJob: Job? = null
+
+        /**
+         * Logs a failed sync and retries it: after [SYNC_RETRY_MS] (2 min, then 10 min). A watch that still answers
+         * "not ready" on the retry is stuck in a transfer: the link is reopened, at most once per
+         * [LINK_RESET_GAP_SEC]. Before, a failed sync waited for the watch's next request, and nothing said why.
+         * (Gadgetbridge recovers by reconnecting, Ref: 160beab41 commit c00f709f1; whether reopening clears the watch's
+         * transfer is not documented, the drain in FileTransfers is the first line.)
+         */
+        private fun afterSync(r: Outcome<SyncReport>) {
+            if (r is Outcome.Ok) {
+                syncFailures = 0
+                return
+            }
+            val error = (r as Outcome.Fail).error
+            if (error is SwError.NotConnected) return
+            syncFailures++
+            SwLog.w(TAG, "sync failed ($syncFailures in a row): $error")
+            val notReady = error is SwError.Protocol && error.detail.contains(FileTransfers.NOT_READY)
+            if (notReady && syncFailures >= 2) {
+                val now = clock.nowSec()
+                if (now - lastLinkResetSec >= LINK_RESET_GAP_SEC) {
+                    lastLinkResetSec = now
+                    SwLog.w(TAG, "watch still busy with an old transfer; reopening the link")
+                    scope.launch { transport.close() }
+                    return
+                }
+            }
+            val wait = SYNC_RETRY_MS.getOrNull(syncFailures - 1) ?: return
+            retryJob?.cancel()
+            retryJob = scope.launch {
+                delay(wait)
+                startSync(SyncReason.SCHEDULE)
+            }
         }
 
         private suspend fun syncOnce(reason: SyncReason): Outcome<SyncReport> {
@@ -500,6 +572,7 @@ public class GarminDriver(
         }
 
         private suspend fun syncLocked(startNs: Long): Outcome<SyncReport> {
+            for (h in handlers) scope.launch { h.onSync(this@Live) }
             val dirBytes = when (val d = transfers.download(0, MAX_DIRECTORY_BYTES)) {
                 is Outcome.Ok -> d.value
                 is Outcome.Fail -> return d
@@ -516,7 +589,18 @@ public class GarminDriver(
             for ((i, p) in plan.files.withIndex()) {
                 val label = p.kind.name.lowercase()
                 _state.value = ConnectionState.Syncing(i, plan.files.size, label)
-                if (fetchOne(p)) ok++ else failedFiles++
+                when (val f = fetchOne(p)) {
+                    null -> ok++
+                    else -> {
+                        failedFiles++
+                        // A timeout or a busy watch fails every remaining request too: stop and let the retry run.
+                        val busy = f is SwError.Timeout || (f is SwError.Protocol && f.detail.contains(FileTransfers.NOT_READY))
+                        if (busy) {
+                            SwLog.w(TAG, "stopping this sync after $ok new: $f")
+                            return Outcome.Fail(f)
+                        }
+                    }
+                }
             }
             _state.value = ConnectionState.Syncing(plan.files.size, plan.files.size, "done")
             ch.send(GfdiMessage.SystemEvent(SystemEventType.SYNC_COMPLETE, 0))
@@ -525,12 +609,13 @@ public class GarminDriver(
             return Outcome.Ok(SyncReport(ok, failedFiles, ms))
         }
 
-        private suspend fun fetchOne(p: app.selfwatch.garmin.files.PlannedFile): Boolean {
-            val bytes = when (val d = transfers.download(p.entry.index, SyncPlan.MAX_FILE_BYTES)) {
+        /** Fetches, stores and archives one file; null when done, else why not. */
+        private suspend fun fetchOne(p: app.selfwatch.garmin.files.PlannedFile): SwError? {
+            val bytes = when (val d = transfers.download(p.entry.index, SyncPlan.MAX_FILE_BYTES, minSize = p.entry.size)) {
                 is Outcome.Ok -> d.value
                 is Outcome.Fail -> {
                     SwLog.w(TAG, "download of file ${p.entry.index} failed: ${d.error}")
-                    return false
+                    return d.error
                 }
             }
             val fitPath = if (p.kind == FitFileKind.ACTIVITY) {
@@ -540,7 +625,7 @@ public class GarminDriver(
                     throw e
                 } catch (e: Exception) {
                     SwLog.e(TAG, "saving workout file ${p.entry.index} failed", e)
-                    return false
+                    return SwError.Io("saving workout file")
                 }
             } else {
                 null
@@ -549,7 +634,7 @@ public class GarminDriver(
                 is Outcome.Ok -> b.value.copy(key = p.key)
                 is Outcome.Fail -> {
                     SwLog.w(TAG, "decoding file ${p.entry.index} (${p.kind}) failed: ${b.error}")
-                    return false
+                    return b.error
                 }
             }
             if (p.kind == FitFileKind.SLEEP || batch.sleepStages.isNotEmpty()) {
@@ -566,7 +651,7 @@ public class GarminDriver(
                 is Outcome.Ok -> Unit
                 is Outcome.Fail -> {
                     SwLog.w(TAG, "storing file ${p.entry.index} failed: ${r.error}")
-                    return false
+                    return r.error
                 }
             }
             // Archive only after the data is safe: a crash before this point re-downloads, never loses data.
@@ -574,7 +659,7 @@ public class GarminDriver(
                 val a = transfers.archive(p.entry.index)
                 if (a is Outcome.Fail) SwLog.w(TAG, "archiving file ${p.entry.index} failed: ${a.error}")
             }
-            return true
+            return null
         }
     }
 
@@ -582,6 +667,12 @@ public class GarminDriver(
     public companion object {
         private const val TAG = "garmin"
         private const val MAX_DIRECTORY_BYTES = 4L * 1024 * 1024
+
+        /** Waits before retrying a failed sync on the same connection; no third retry (the watch's next request will do). */
+        private val SYNC_RETRY_MS = longArrayOf(2 * 60_000L, 10 * 60_000L)
+
+        /** At most one link reopen for a stuck watch transfer per this many seconds (battery). */
+        private const val LINK_RESET_GAP_SEC = 30 * 60L
 
         /** [SwError.Protocol] detail when the Bluetooth bond is gone and the watch must be paired again. */
         public const val REPAIR_NEEDED_DETAIL: String = "re-pair needed"

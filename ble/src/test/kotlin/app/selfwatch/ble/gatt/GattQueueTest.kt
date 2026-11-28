@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -117,6 +118,28 @@ class GattQueueTest {
         assertTrue((a.await() as Outcome.Fail).error is SwError.Io)
         assertEquals(Outcome.Fail(SwError.PermissionMissing("android.permission.BLUETOOTH_CONNECT")), b.await())
         assertEquals(0L, testScheduler.currentTime)
+        scope.cancel()
+    }
+
+    @Test
+    fun busyWriteIsStartedAgainInsteadOfFailing() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val queue = GattQueue(scope) { }
+        queue.start()
+        var calls = 0
+        val write = GattOp<Unit>("w", 10_000, start = {
+            calls++
+            if (calls <= 2) GattApi.STATUS_WRITE_BUSY else GattApi.STATUS_OK
+        }, immediate = { }, busyRetries = 5)
+        val r = scope.async { queue.submit(write) }
+        advanceUntilIdle()
+        assertEquals(Outcome.Ok(Unit), r.await())
+        assertEquals(3, calls)
+        // Without retries a busy start still fails at once.
+        val once = GattOp<Unit>("w1", 10_000, start = { GattApi.STATUS_WRITE_BUSY }, immediate = { })
+        val f = scope.async { queue.submit(once) }
+        advanceUntilIdle()
+        assertTrue((f.await() as Outcome.Fail).error is SwError.Io)
         scope.cancel()
     }
 

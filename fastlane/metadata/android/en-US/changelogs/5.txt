@@ -1,0 +1,1 @@
+Faster, steadier watch link; syncs no longer get stuck. Weather answered on the phone. Watch battery on each sync. Heart-rate zones from heart-rate reserve; active minutes by ACSM (40%/60% of reserve). Today's steps match the live count everywhere. Logs export as one zip.

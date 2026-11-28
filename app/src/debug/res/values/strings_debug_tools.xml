@@ -4,7 +4,7 @@
     <string name="devices_debug">Debug</string>
     <string name="devices_ble_capture">Bluetooth capture</string>
     <string name="devices_share_capture">Share Bluetooth capture</string>
-    <string name="devices_share_logs">Share logs</string>
+    <string name="devices_share_logs">Export logs and capture</string>
 
     <string name="settings_advanced">Advanced</string>
     <string name="settings_ble_capture">Bluetooth capture</string>

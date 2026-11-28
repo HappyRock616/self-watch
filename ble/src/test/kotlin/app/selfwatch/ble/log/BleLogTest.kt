@@ -154,4 +154,26 @@ class BleLogTest {
         }.toByteArray()
         assertArrayEquals(viaData, BleLogFormat.encode(BleLogRecord(5, BleLogFormat.DIR_IN, 0, byteArrayOf(7, 8))))
     }
+
+    @Test
+    fun asyncWriterKeepsOrderAndRecordTimes() {
+        // The app's capture writes on its own thread so the Bluetooth callback never waits for the disk.
+        var now = ms(day, 10)
+        val log = BleLog(tmp.root, clockMs = { now }, zone = utc, async = true)
+        log.enabled = true
+        val buf = byteArrayOf(1, 2, 3)
+        repeat(500) { i ->
+            now = ms(day, 10L + i)
+            buf[0] = i.toByte()
+            log.record(BleLogFormat.DIR_IN, 0, buf) // the caller may reuse its array
+        }
+        log.flush()
+        val read = BleLogFormat.decode(log.files().single().readBytes()).records
+        assertEquals(500, read.size)
+        read.forEachIndexed { i, r ->
+            assertEquals("time stamped when recorded", ms(day, 10L + i), r.timeMs)
+            assertEquals(i.toByte(), r.bytes[0])
+        }
+        assertEquals(0L, log.dropped)
+    }
 }

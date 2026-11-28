@@ -79,8 +79,11 @@ class TodayLoader(private val db: SelfWatchDb, private val clock: Clock) {
         return WeekValues(days, days.map { summary[it] ?: minutes[it] })
     }
 
-    /** Steps, the last 7 days ending [day]. */
-    suspend fun steps(day: Day): WeekValues = week(day, { it.steps }, { t -> t.steps.toInt().takeIf { t.minutes > 0 } })
+    /** Steps, the last 7 days ending [day]; today merged with the watch's live count ([TodaySteps]). */
+    suspend fun steps(day: Day): WeekValues {
+        val w = week(day, { it.steps }, { t -> t.steps.toInt().takeIf { t.minutes > 0 } })
+        return WeekValues(w.days, w.days.zip(w.values) { d, v -> TodaySteps.of(v, d, clock) })
+    }
 
     /** Distance in metres, the last 7 days ending [day]. */
     suspend fun distanceM(day: Day): WeekValues = week(day, { it.distanceM }, { t -> (t.distanceCm / CM_PER_M).toInt().takeIf { t.minutes > 0 } })

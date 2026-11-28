@@ -49,12 +49,10 @@ public class WeatherHandler(
     private val clock: Clock,
     private val repushIntervalMs: Long? = null,
     private val requestTimeoutMs: Long = 10_000,
+    private val latest: LatestWeather = LatestWeather(),
 ) : GfdiHandler {
     private val lock = Any()
     private var state: State? = null
-
-    @Volatile
-    private var stored: WatchCommand.Weather? = null
 
     private class State(val session: GarminSessionContext) {
         val pushLock = Mutex()
@@ -71,7 +69,7 @@ public class WeatherHandler(
         if (m !is WeatherRequest || !supported(session)) return false
         session.channel.reply(m.id)
         SwLog.i(TAG, "watch asks for weather (${m.hours} h)")
-        val w = stored
+        val w = latest.current
         if (w == null) {
             SwLog.i(TAG, "no weather yet")
         } else {
@@ -83,8 +81,9 @@ public class WeatherHandler(
 
     override suspend fun command(cmd: WatchCommand, session: GarminSessionContext): Outcome<Unit>? {
         if (cmd !is WatchCommand.Weather) return null
+        // Kept even without the capability: the watch's weather web requests are answered from it (WeatherWeb).
+        latest.current = cmd
         if (!supported(session)) return Outcome.Fail(SwError.Unsupported(Feature.WEATHER))
-        stored = cmd
         val st = stateFor(session)
         val r = st.pushLock.withLock { push(session, cmd) }
         val interval = repushIntervalMs
@@ -94,7 +93,7 @@ public class WeatherHandler(
                     st.repush = session.scope.launch {
                         while (isActive) {
                             delay(interval)
-                            val w = stored ?: continue
+                            val w = latest.current ?: continue
                             st.pushLock.withLock { push(session, w) }
                         }
                     }

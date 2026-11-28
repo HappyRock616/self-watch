@@ -85,6 +85,18 @@ class BleConnectionTest {
     }
 
     @Test
+    fun anMtuAlreadyNegotiatedIsReRequestedAndKeptWhenTheRequestFails() = runTest {
+        // Android 14+ negotiates the MTU at connect; asking again can fail (GATT_INVALID_PDU = 4). Gadgetbridge 86bcd933f.
+        val gatt = fake().apply { mtuAtConnect = 247; mtuStatus = 4 }
+        val conn = newConnection(gatt)
+        assertEquals(Outcome.Ok(Unit), conn.connect(false))
+        assertEquals(listOf("discover", "mtu 247"), gatt.ops.toList())
+        assertEquals(247, conn.mtu.value)
+        assertEquals(244, conn.pipe().maxWrite)
+        conn.close()
+    }
+
+    @Test
     fun mtuNeverAnsweredFallsBackTo20AndKeepsTheLink() = runTest {
         val gatt = fake().apply { mtuReply = Reply.SILENT }
         val conn = newConnection(gatt)
@@ -306,6 +318,23 @@ class BleConnectionTest {
         assertEquals(Outcome.Ok(Unit), withResponse.write(byteArrayOf(0x0a)))
         assertEquals(Outcome.Ok(Unit), noResponse.write(byteArrayOf(0x0b)))
         assertEquals(listOf("write ${Ids.TX} 0a", "write ${Ids.TX2} 0b noResp"), gatt.ops.toList())
+        conn.close()
+    }
+
+    @Test
+    fun characteristicWithBothWriteTypesWritesWithoutResponse() = runTest {
+        // The Garmin multi-link send characteristic offers both (watch log: "writeNoResponse,write"); Gadgetbridge and
+        // Android's default then write without response. With response cost ~100 ms per packet in the field.
+        val gatt = fake().apply {
+            rxProperties = BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_WRITE or
+                BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE
+        }
+        val conn = newConnection(gatt)
+        conn.connect(false)
+        val pipe = conn.pipe()
+        gatt.ops.clear()
+        assertEquals(Outcome.Ok(Unit), pipe.write(byteArrayOf(0x0c)))
+        assertEquals(listOf("write ${Ids.TX} 0c noResp"), gatt.ops.toList())
         conn.close()
     }
 

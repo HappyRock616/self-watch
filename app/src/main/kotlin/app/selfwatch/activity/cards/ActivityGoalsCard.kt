@@ -61,6 +61,8 @@ object ActivityGoalsCard : Card<ActivityGoalsCard.Data>(
 
     override val defaultSize: CardSize get() = CardSize.LARGE
 
+    override val liveSteps: Boolean = true
+
     override suspend fun load(env: CardEnv): Data {
         val db = env.db
         val day = env.clock.today()

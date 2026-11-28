@@ -58,6 +58,7 @@ import app.selfwatch.model.watch.MusicState
 import app.selfwatch.model.watch.NotificationCategory
 import app.selfwatch.model.watch.PhoneNotification
 import app.selfwatch.model.watch.WatchCommand
+import app.selfwatch.model.device.SyncReason
 import app.selfwatch.model.watch.WatchEvent
 import app.selfwatch.model.watch.WeatherCondition
 import app.selfwatch.model.watch.WeatherDay
@@ -102,6 +103,7 @@ class FeatureFlowsTest {
         caps: Set<GarminCapability>,
         maxPacket: Int = 375,
         config: GarminConfig = GarminConfig(syncOnConnect = false),
+        withBattery: Boolean = false, // off by default: its request would show among the protobuf messages checked here
         block: suspend TestScope.(Rig) -> Unit,
     ) {
         val port = FakeBlePort(maxWrite = 64)
@@ -110,7 +112,7 @@ class FeatureFlowsTest {
         val clock = FakeClock(t0)
         val features = GarminFeatures(clock)
         val grabber = Grabber()
-        val driver = GarminDriver(7, config, clock, null, FakeDecoders(), EmptyCoroutineContext, listOf(grabber) + features.handlers)
+        val driver = GarminDriver(7, config, clock, null, FakeDecoders(), EmptyCoroutineContext, listOf(grabber) + features.handlers.filter { withBattery || it !== features.battery })
         val r = Rig(watch, driver, features, grabber, port)
         backgroundScope.launch { driver.events.collect { r.events.add(it) } }
         val job = launch { driver.run(port, RecordingHealthSink(), FakeFileStore()) }
@@ -493,6 +495,26 @@ class FeatureFlowsTest {
     }
 
     @Test
+    fun batteryIsAskedOnReadyAndOnEachSync() = runTest {
+        // Gadgetbridge GarminSupport.java:1136 (on connect) and 709-711 (each sync, a0211f570).
+        rig(setOf(GarminCapability.GNCS), withBattery = true) { r ->
+            val level = Smart.newBuilder().setDeviceStatusService(
+                DeviceStatusProto.DeviceStatusService.newBuilder().setBatteryStatusResponse(
+                    DeviceStatusProto.BatteryStatusResponse.newBuilder()
+                        .setStatus(DeviceStatusProto.BatteryStatusResponse.Status.OK).setCurrentBatteryLevel(77),
+                ),
+            ).build()
+            r.watch.protobufResponder = { bytes -> if (Smart.parseFrom(bytes).deviceStatusService.hasBatteryStatusRequest()) level.toByteArray() else null }
+            fun asked() = r.watch.protobufFromPhone.count { it.first == GfdiId.PROTOBUF_REQUEST && Smart.parseFrom(it.third).deviceStatusService.hasBatteryStatusRequest() }
+            assertEquals("asked once on READY", 1, asked())
+            r.driver.sync(SyncReason.USER)
+            advanceUntilIdle()
+            assertEquals("asked again on sync", 2, asked())
+            assertTrue(r.events.contains(WatchEvent.Battery(77)))
+        }
+    }
+
+    @Test
     fun findWatchWithoutCapabilityIsUnsupported() = runTest {
         rig(setOf(GarminCapability.GNCS)) { r ->
             assertEquals(Outcome.Fail(SwError.Unsupported(Feature.FIND_WATCH)), r.driver.send(WatchCommand.FindWatch(true)))
@@ -518,6 +540,7 @@ class FeatureFlowsTest {
             val answer = bigSmart(333)
             r.watch.protobufResponder = { bytes -> if (Smart.parseFrom(bytes) == question) answer.toByteArray() else null }
             val got = r.features.protobuf.request(r.session, question)
+            kotlinx.coroutines.delay(100) // let the link's writer send the last status replies
             assertEquals(Outcome.Ok(answer), got)
             val chunks = r.sent().filterIsInstance<ProtobufPacket>().filter { it.id == GfdiId.PROTOBUF_REQUEST }
             assertTrue(chunks.size >= 4)

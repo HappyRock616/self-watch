@@ -32,31 +32,86 @@ import kotlinx.coroutines.withTimeoutOrNull
  * chunks, each carrying the running CRC-16 of the whole file so far → each chunk answered with a
  * RESPONSE(ACK, transfer status OK, next offset).
  *
- * The session must hand every incoming FILE_TRANSFER_DATA to [onChunk].
+ * The session must hand every incoming FILE_TRANSFER_DATA to [onChunk], and answer the ones it refuses with
+ * [answerStray].
+ *
+ * Never abandon a transfer the watch is still sending. Gadgetbridge has no download timeouts at all, so it never meets
+ * the case; we keep timeouts (a watch can vanish mid-file) but treat a download we gave up on as still running on the
+ * watch: its remaining chunks are accepted and dropped ([answerStray]) so the watch finishes the file, and the next
+ * download waits for that ([DRAIN_WAIT_MS]). Field capture 2026-11-27: after one abandoned 80-byte directory download,
+ * a bare NAK made the watch resend the chunk for 5.5 hours and refuse every other download (status 3, NOT_READY).
  */
 public class FileTransfers(
     private val ch: GfdiChannel,
-    private val chunkTimeoutMs: Long = 15_000,
+    private val chunkTimeoutMs: Long = 30_000,
     private val requestTimeoutMs: Long = 10_000,
+    private val downloadRequestTimeoutMs: Long = 30_000,
 ) {
-    private val chunks = Channel<GfdiMessage.FileTransferData>(CHUNK_QUEUE)
+    private val chunks = Channel<GfdiMessage.FileTransferData>(Channel.UNLIMITED)
     private val transferLock = Mutex()
 
     @Volatile
     private var downloading = false
 
+    /** A download we gave up on that the watch may still be sending: its index, size (null = unknown) and chunks seen since. */
+    private class Draining(val index: Int, val size: Int?) {
+        @Volatile
+        var chunks: Int = 0
+    }
+
+    @Volatile
+    private var draining: Draining? = null
+
     /** Largest GFDI frame the watch accepts (from DEVICE_INFORMATION); sizes upload chunks. */
     @Volatile
     public var maxPacketSize: Int = 375
 
-    /** Delivers an incoming chunk; false if no download is running (the caller then refuses it). */
-    public suspend fun onChunk(m: GfdiMessage.FileTransferData): Boolean {
+    /** True while the watch may still be sending a file we stopped waiting for (for tests and diagnostics). */
+    public val isDraining: Boolean get() = draining != null
+
+    /** Delivers an incoming chunk; false if no download is running (the caller then answers it with [answerStray]). Never waits. */
+    public fun onChunk(m: GfdiMessage.FileTransferData): Boolean {
         if (!downloading) return false
-        return try {
-            chunks.send(m)
-            true
-        } catch (e: kotlinx.coroutines.channels.ClosedSendChannelException) {
-            false
+        return chunks.trySend(m).isSuccess
+    }
+
+    /**
+     * Answers a chunk no download is waiting for: ACK, transfer OK, next offset, so the watch carries on to the end of
+     * the file and then is free for the next request. The data is dropped; the file is not archived, so the next
+     * sync fetches it again. (A bare NAK makes the watch resend the same chunk forever. Gadgetbridge sends no reply
+     * here, but it never gives up on a transfer; what the watch does with ABORT on a download is not documented.)
+     */
+    public suspend fun answerStray(m: GfdiMessage.FileTransferData) {
+        val next = m.offset + m.data.size
+        val d = draining
+        if (d != null) {
+            d.chunks++
+            if (d.size != null && next >= d.size) {
+                draining = null
+                SwLog.i(TAG, "watch finished file ${d.index} we had stopped waiting for")
+            }
+        } else if (m.offset == 0) {
+            SwLog.w(TAG, "chunk at 0 (${m.data.size} bytes) with no download running; letting the watch finish it")
+        }
+        ch.reply(GfdiId.FILE_TRANSFER_DATA, GfdiStatus.ACK, GfdiReplies.TransferStatus(GfdiReplies.TransferStatus.OK, next).encode())
+    }
+
+    /** Waits (at most [DRAIN_WAIT_MS]) for the watch to finish a file we stopped waiting for; false if it has not. */
+    private suspend fun awaitDrained(): Boolean {
+        var waited = 0L
+        var quiet = 0L
+        var seen = draining?.chunks ?: 0
+        while (true) {
+            val d = draining ?: return true
+            // Size unknown (the download request itself timed out): done once the watch has been quiet for a while.
+            if (d.size == null && quiet >= DRAIN_QUIET_MS) {
+                draining = null
+                return true
+            }
+            if (waited >= DRAIN_WAIT_MS) return false
+            kotlinx.coroutines.delay(DRAIN_POLL_MS)
+            waited += DRAIN_POLL_MS
+            if (d.chunks == seen) quiet += DRAIN_POLL_MS else { quiet = 0; seen = d.chunks }
         }
     }
 
@@ -65,39 +120,64 @@ public class FileTransfers(
         chunks.close()
     }
 
-    /** Downloads file [index] (0 = the directory). Fails on refusal, timeout, CRC error or size over [maxBytes]. */
-    public suspend fun download(index: Int, maxBytes: Long, onProgress: (Int, Int) -> Unit = { _, _ -> }): Outcome<ByteArray> =
+    /**
+     * Downloads file [index] (0 = the directory). [minSize] is the size the directory listed: a smaller answer cannot be
+     * this file (files only grow). Waits first for a file we stopped waiting for to finish. Fails on refusal, timeout,
+     * CRC error or size over [maxBytes]; a failure while the watch is still sending marks its transfer as draining.
+     * A failure whose [SwError.Protocol.detail] contains [NOT_READY] means the watch is busy with another transfer.
+     */
+    public suspend fun download(index: Int, maxBytes: Long, minSize: Long = 0, onProgress: (Int, Int) -> Unit = { _, _ -> }): Outcome<ByteArray> =
         transferLock.withLock {
+            if (!awaitDrained()) {
+                return@withLock Outcome.Fail(SwError.Protocol("download of $index: $NOT_READY (watch still sending file ${draining?.index})"))
+            }
             do { val more = chunks.tryReceive().isSuccess } while (more) // drop stale chunks
             downloading = true
             try {
-                downloadLocked(index, maxBytes, onProgress)
+                downloadLocked(index, maxBytes, minSize, onProgress)
             } finally {
                 downloading = false
             }
         }
 
-    private suspend fun downloadLocked(index: Int, maxBytes: Long, onProgress: (Int, Int) -> Unit): Outcome<ByteArray> {
-        val resp = when (val r = ch.request(GfdiMessage.DownloadRequest(index), requestTimeoutMs)) {
+    private fun abandon(index: Int, size: Int?) {
+        SwLog.w(TAG, "stopped waiting for file $index; letting the watch finish it")
+        draining = Draining(index, size)
+    }
+
+    private suspend fun downloadLocked(index: Int, maxBytes: Long, minSize: Long, onProgress: (Int, Int) -> Unit): Outcome<ByteArray> {
+        val resp = when (val r = ch.request(GfdiMessage.DownloadRequest(index), downloadRequestTimeoutMs)) {
             is Outcome.Ok -> r.value
-            is Outcome.Fail -> return r
+            is Outcome.Fail -> {
+                // The watch may still answer and start sending: let it finish rather than leave it stuck.
+                if (r.error is SwError.Timeout) abandon(index, null)
+                return r
+            }
         }
         if (resp.status != GfdiStatus.ACK) return Outcome.Fail(SwError.Protocol("download of $index refused: ${resp.status}"))
         val st = try {
             GfdiReplies.DownloadStatus.parse(resp.extra.toByteArray())
         } catch (e: MalformedException) {
+            abandon(index, null)
             return Outcome.Fail(SwError.Protocol("download status: ${e.message}"))
         }
+        if (st.status == GfdiReplies.DownloadStatus.NOT_READY) return Outcome.Fail(SwError.Protocol("download of $index: $NOT_READY"))
         if (st.status != GfdiReplies.DownloadStatus.OK) return Outcome.Fail(SwError.Protocol("download of $index refused: status ${st.status}"))
         val size = st.maxFileSize
-        if (size < 0 || size > maxBytes) return Outcome.Fail(SwError.BadInput("file $index size $size out of range"))
+        if (size < 0 || size > maxBytes || size < minSize) {
+            abandon(index, size.takeIf { it >= 0 })
+            return Outcome.Fail(SwError.BadInput("file $index size $size out of range (listed $minSize)"))
+        }
         val buf = ByteArray(size)
         var received = 0
         var crc = 0
         var offsetErrors = 0
         while (received < size) {
             val got = withTimeoutOrNull(chunkTimeoutMs) { chunks.receiveCatching() }
-                ?: return Outcome.Fail(SwError.Timeout("chunk at $received of file $index"))
+            if (got == null) {
+                abandon(index, size)
+                return Outcome.Fail(SwError.Timeout("chunk at $received of file $index"))
+            }
             val m = got.getOrNull() ?: return Outcome.Fail(SwError.Io("link closed during download of $index"))
             val data = m.data.toByteArray()
             if (m.offset != received) {
@@ -204,12 +284,19 @@ public class FileTransfers(
         null
     }
 
-    private companion object {
-        const val TAG = "garmin.files"
-        const val CHUNK_QUEUE = 16
-        const val MAX_OFFSET_ERRORS = 8
+    /** Constants. */
+    public companion object {
+        /** Text in a download failure when the watch is busy with another transfer (download status 3, or our own drain wait). */
+        public const val NOT_READY: String = "watch not ready"
+
+        /** Longest wait for the watch to finish a file we stopped waiting for. */
+        public const val DRAIN_WAIT_MS: Long = 30_000
+        private const val DRAIN_QUIET_MS = 5_000L
+        private const val DRAIN_POLL_MS = 200L
+        private const val TAG = "garmin.files"
+        private const val MAX_OFFSET_ERRORS = 8
 
         /** Frame bytes around an upload chunk: length, type, flags, CRC, offset, frame CRC (and margin). */
-        const val UPLOAD_OVERHEAD = 13
+        private const val UPLOAD_OVERHEAD = 13
     }
 }

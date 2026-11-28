@@ -409,7 +409,7 @@ class GoalsFragment : DetailFragment() {
                 }
             }
             if (section == GoalSection.ACTIVITY) {
-                // Heart-rate zones decide what counts as an active minute (zone 2 and up).
+                // Heart-rate zones screen: max and resting HR decide active minutes (ACSM, from 40% of HR reserve).
                 val zonesRow = ListRow(ctx).apply {
                     title = getString(R.string.zones_title)
                     showChevron = true
@@ -429,7 +429,7 @@ class GoalsFragment : DetailFragment() {
                 collectWhileStarted(flow { emit(HrZoneStore(db, SystemClock).current()) }.flowOn(Dispatchers.IO)) { z ->
                     zonesRow.subtitle = getString(
                         if (z.manual) R.string.zones_row_sub_manual else R.string.zones_row_sub_auto,
-                        Fmt.number(z.bounds[1].toLong()),
+                        Fmt.number(z.activeBounds[0].toLong()),
                     )
                 }
             }

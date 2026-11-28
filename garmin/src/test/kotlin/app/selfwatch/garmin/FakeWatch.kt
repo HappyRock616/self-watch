@@ -32,6 +32,7 @@ import app.selfwatch.model.crc.Crc16
 import app.selfwatch.model.fake.FakeBlePort
 import app.selfwatch.model.fake.FakeBytePipe
 import app.selfwatch.model.result.Outcome
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -66,6 +67,10 @@ class FakeWatch(
     val withWatchAppService: Boolean = false,
     /** Corrupt the CRC of the chunk at this offset of this file index (once). */
     var corruptChunk: Pair<Int, Int>? = null,
+    /** Wait this long (ms) before sending the chunk at this offset (once): a busy watch or a slow link. */
+    var pauseBeforeChunk: Pair<Int, Long>? = null,
+    /** Answer this many download requests with status 3 (NOT_READY), as a watch busy with another transfer does. */
+    var notReadyDownloads: Int = 0,
     /** False: stop after DEVICE_INFORMATION (handshake timeout tests). */
     val sendConfiguration: Boolean = true,
     /** Max packet size announced in DEVICE_INFORMATION. */
@@ -238,6 +243,11 @@ class FakeWatch(
             is GfdiMessage.DeviceSettings, is GfdiMessage.SystemEvent, is GfdiMessage.Configuration -> respond(m.id)
             is GfdiMessage.Filter -> respond(m.id, extra = byteArrayOf(0))
             is GfdiMessage.DownloadRequest -> {
+                if (notReadyDownloads > 0) {
+                    notReadyDownloads--
+                    respond(m.id, extra = GfdiReplies.DownloadStatus(GfdiReplies.DownloadStatus.NOT_READY, 0).encode())
+                    return
+                }
                 val bytes = if (m.fileIndex == 0) {
                     files.fold(ByteArray(0)) { acc, f -> acc + f.entry().encode() }
                 } else {
@@ -332,6 +342,11 @@ class FakeWatch(
     }
 
     private suspend fun sendChunk(offset: Int) {
+        val pause = pauseBeforeChunk
+        if (pause != null && offset == pause.first) {
+            pauseBeforeChunk = null
+            delay(pause.second)
+        }
         val end = minOf(servingBytes.size, offset + chunkSize)
         var crc = Crc16.compute(servingBytes, 0, end)
         val c = corruptChunk

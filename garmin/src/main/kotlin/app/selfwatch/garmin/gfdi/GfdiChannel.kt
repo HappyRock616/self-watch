@@ -37,7 +37,22 @@ public class GfdiChannel(
     private val requestLock = Mutex()
     private val pendingLock = Any()
     private var pendingId: Int = -1
+    private var pendingAccept: ((GfdiMessage.Response) -> Boolean)? = null
     private var pending: CompletableDeferred<GfdiMessage.Response?>? = null
+
+    /** Message ids whose request timed out: the next response with that id is the late one and is dropped. */
+    private val late = HashMap<Int, Int>()
+
+    /** Ids for which an answer was dropped as late (see [request] for why this stops a chain of drops). */
+    private val droppedLate = HashSet<Int>()
+
+    /**
+     * Receives FILE_TRANSFER_DATA straight from the reader, ahead of every other message, so file chunks never wait
+     * behind slow handlers (field capture 2026-11-27: a chunk queued 8 s behind web requests and its download had
+     * already given up). Must not block. Null: chunks go to [incoming] like other messages.
+     */
+    @Volatile
+    public var chunkSink: (suspend (GfdiMessage.FileTransferData) -> Unit)? = null
 
     /** Messages from the watch that are not answers to [request]. Completes when the link closes. */
     public val incoming: Flow<GfdiMessage> = inbox.receiveAsFlow()
@@ -62,9 +77,27 @@ public class GfdiChannel(
     }
 
     private suspend fun route(m: GfdiMessage) {
+        if (m is GfdiMessage.FileTransferData) {
+            chunkSink?.let { it(m); return }
+        }
         if (m is GfdiMessage.Response) {
+            var wasLate = false
             val d = synchronized(pendingLock) {
-                if (pendingId == m.originalId) pending.also { pending = null; pendingId = -1 } else null
+                when {
+                    // The watch answers in order: a request that timed out gets its answer before the next one does.
+                    // Taking it as the next request's answer could store one file's data under another's name.
+                    late.remove(m.originalId) != null -> {
+                        droppedLate += m.originalId
+                        wasLate = true
+                        null
+                    }
+                    pendingId == m.originalId && pendingAccept?.invoke(m) != false -> pending.also { pending = null; pendingId = -1 }
+                    else -> null
+                }
+            }
+            if (wasLate) {
+                SwLog.w(TAG, "dropped a late answer to GFDI ${m.originalId} (its request had timed out)")
+                return
             }
             if (d != null) {
                 d.complete(m)
@@ -81,10 +114,15 @@ public class GfdiChannel(
     }
 
     /** Sends [m] and waits up to [timeoutMs] for the RESPONSE to it. Requests run one at a time. */
-    public suspend fun request(m: GfdiMessage, timeoutMs: Long = 5_000): Outcome<GfdiMessage.Response> = requestLock.withLock {
+    public suspend fun request(
+        m: GfdiMessage,
+        timeoutMs: Long = 5_000,
+        accept: ((GfdiMessage.Response) -> Boolean)? = null,
+    ): Outcome<GfdiMessage.Response> = requestLock.withLock {
         val d = CompletableDeferred<GfdiMessage.Response?>()
         synchronized(pendingLock) {
             pendingId = m.id
+            pendingAccept = accept
             pending = d
         }
         val sent = send(m)
@@ -92,8 +130,25 @@ public class GfdiChannel(
             clearPending(d)
             return@withLock sent
         }
-        val r = withTimeoutOrNull(timeoutMs) { d.await() ?: CLOSED }
-        clearPending(d)
+        var r = withTimeoutOrNull(timeoutMs) { d.await() ?: CLOSED }
+        synchronized(pendingLock) {
+            if (pending === d) {
+                pending = null
+                pendingId = -1
+            }
+            if (r == null) {
+                if (d.isCompleted) {
+                    // The answer came in just as the wait ended: it is ours, not late.
+                    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+                    r = d.getCompleted() ?: CLOSED
+                } else if (droppedLate.remove(m.id)) {
+                    // We already dropped one answer to this id as "late": if that was really this request's answer
+                    // (the watch never sent the late one), marking again would drop every answer after it.
+                } else {
+                    late[m.id] = 1
+                }
+            }
+        }
         when {
             r == null -> Outcome.Fail(SwError.Timeout("response to GFDI ${m.id}"))
             r === CLOSED -> Outcome.Fail(SwError.Io("link closed"))

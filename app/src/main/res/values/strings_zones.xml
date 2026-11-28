@@ -5,7 +5,7 @@
 -->
 <resources>
     <string name="zones_title">Heart-rate zones</string>
-    <string name="zones_intro">Like your Garmin watch: on Auto your zones are percentages of your maximum heart rate, 220 minus your age. Change any number to set it yourself.</string>
+    <string name="zones_intro">On Auto your zones are percentages of your heart-rate reserve, the range between your resting and maximum heart rate. Your maximum is 220 minus your age, or your highest workout heart rate of the last year if that is higher. Change any number to set it yourself.</string>
     <string name="zones_method">Zones as</string>
     <string name="zones_method_max">% of max HR</string>
     <string name="zones_method_hrr">% of HR reserve</string>
@@ -18,6 +18,7 @@
     <string name="zones_suggest_use">Use %1$s bpm</string>
     <string name="zones_max_age">220 minus your age</string>
     <string name="zones_max_default">add your birth year in Profile</string>
+    <string name="zones_max_workout">highest workout, last 12 months</string>
     <string name="zones_rest_measured">watch, 7-day average</string>
     <string name="zones_rest_default">no reading yet</string>
     <string name="zones_card">Zones</string>
@@ -30,9 +31,9 @@
     <string name="zones_zone_5">Zone 5 · Maximum</string>
     <string name="zones_range">%1$s–%2$s bpm</string>
     <string name="zones_range_top">%1$s bpm and up</string>
-    <string name="zones_active_note">Active minutes count time in zone 2 and up: zones 2 and 3 count 1 minute, zones 4 and 5 count 2. A raised heart rate below zone 2 (stress, coffee, nerves) does not count.</string>
+    <string name="zones_active_note" formatted="false">Active minutes follow the ACSM guidelines, whatever your zones: from 40% of your heart-rate reserve a minute counts 1, from 60% it counts 2. A raised heart rate below 40% (stress, coffee, nerves) does not count.</string>
     <string name="zones_back_to_auto">Back to auto</string>
     <string name="zones_bad_order">Each zone must start higher than the one before.</string>
-    <string name="zones_row_sub_auto">Auto · active from %1$s bpm (zone 2)</string>
-    <string name="zones_row_sub_manual">Set by you · active from %1$s bpm (zone 2)</string>
+    <string name="zones_row_sub_auto">Auto · active from %1$s bpm</string>
+    <string name="zones_row_sub_manual">Set by you · active from %1$s bpm</string>
 </resources>

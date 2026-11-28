@@ -60,6 +60,9 @@ internal interface GattApi {
 
         /** The service or characteristic does not exist on this connection. */
         const val STATUS_NO_SUCH_ATTRIBUTE: Int = -2
+
+        /** `BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY` (API 33+): the stack's write buffer is full; try again shortly. */
+        const val STATUS_WRITE_BUSY: Int = 201
     }
 }
 

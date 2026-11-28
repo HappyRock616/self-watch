@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.selfwatch.activity.TodaySteps
 import app.selfwatch.cards.CardHost
 import app.selfwatch.db.SelfWatchDb
 import app.selfwatch.devices.ActiveWatches
@@ -89,9 +90,10 @@ class LiveVitals(
         }
     }
 
-    /** A new reading from the service. */
+    /** A new reading from the service; today's step displays get it too ([TodaySteps]). */
     fun onReading(r: LiveReading) {
         latest.value = r
+        TodaySteps.onReading(r)
     }
 
     /** Keeps the live readings on for as long as the calling coroutine runs (cancel it to let go). */

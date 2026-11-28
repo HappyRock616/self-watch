@@ -29,7 +29,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * [ingest] writes the whole batch and marks its sync file done in one database transaction
  * (`HealthWriteDao.ingest`), so a failure leaves nothing behind and the file is retried. The DAO
  * announces the changed tables (`DbChanges.notify`) after the commit; then the minutes are marked
- * moderate or vigorous from their heart-rate zone ([IntensityClassifier], zones from [HrZoneStore]) and
+ * moderate or vigorous from their heart rate ([IntensityClassifier], ACSM % of heart-rate reserve from [HrZoneStore]) and
  * the day summaries of the affected days (in the phone's time zone) are rebuilt through [summaries].
  */
 public class HealthIngest(
@@ -81,7 +81,7 @@ public class HealthIngest(
         val times = batch.activity.map { it.tSec } + batch.metrics.filter { it.kind == MetricKind.HEART_RATE }.map { it.tSec }
         if (times.isEmpty()) return emptySet()
         val range = TimeRange(times.min() - ZONE_MARGIN_SEC, times.max() + ZONE_MARGIN_SEC)
-        return IntensityClassifier.reclassify(db, range, HrZoneStore(db, clock).current().bounds, clock.zone())
+        return IntensityClassifier.reclassify(db, range, HrZoneStore(db, clock).current().activeBounds, clock.zone())
     }
 
     override suspend fun alreadyHave(key: SyncFileKey): Boolean = db.syncFiles.isDone(key)

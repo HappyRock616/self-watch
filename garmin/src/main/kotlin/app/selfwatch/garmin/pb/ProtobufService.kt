@@ -241,7 +241,14 @@ public class ProtobufService(
         while (offset < bytes.size) {
             val end = minOf(bytes.size, offset + chunk)
             val p = ProtobufPacket(msgId, requestId, offset, bytes.size, Bytes(bytes.copyOfRange(offset, end)))
-            val r = when (val rr = session.channel.request(p, chunkTimeoutMs)) {
+            // Only the status for this message and chunk answers it: another message's status (a single-chunk reply
+            // sent without waiting) must not move us on early or fail us. Gadgetbridge matches by request id
+            // (Ref: 160beab41 service/devices/garmin/ProtocolBufferHandler.java:300-318).
+            val mine: (GfdiMessage.Response) -> Boolean = { resp ->
+                val st = if (resp.extra.size == 0) null else try { ProtobufStatus.parse(resp.extra.toByteArray()) } catch (e: MalformedException) { null }
+                st == null || (st.requestId == requestId && st.dataOffset == offset)
+            }
+            val r = when (val rr = session.channel.request(p, chunkTimeoutMs, mine)) {
                 is Outcome.Ok -> rr.value
                 is Outcome.Fail -> return rr
             }

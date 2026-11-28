@@ -54,7 +54,7 @@ public fun interface WatchRestingKcal {
  * | Column | Rule |
  * |---|---|
  * | steps, distance_m, active_kcal | Sum of the day's activity minutes; when devices overlap on a minute, only the highest-priority device counts |
- * | active_min | Minutes in heart-rate zone 2 and up (`IntensityClassifier`, zones from `HrZoneStore`): zones 2–3 count 1, zones 4–5 count 2 |
+ * | active_min | Minutes from 40% of heart-rate reserve (`IntensityClassifier`, ACSM; max and resting HR from `HrZoneStore`): 40–59% counts 1, 60% and up counts 2 |
  * | resting_kcal | The [WatchRestingKcal] hook, else the day's stored `RESTING_KCAL` metric (the watch's resting metabolic rate, [WatchRestingKcal.fromMetrics]), else Mifflin-St Jeor from the profile and the latest weight on or before the day; prorated for today |
  * | resting_hr | The watch's current-day resting HR (`RESTING_HR`), else the lowest 30-minute average heart rate in the day (Garmin's rule) |
  * | hrv_avg_ms | Average HRV during the night that ended that morning |

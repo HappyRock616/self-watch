@@ -15,6 +15,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.selfwatch.activity.TodaySteps
 import app.selfwatch.db.SelfWatchDb
 import app.selfwatch.model.log.SwLog
 import app.selfwatch.model.time.Clock
@@ -180,7 +181,8 @@ class CardStack(
         if (size != CardSize.SMALL && !view.root.hasOnClickListeners()) view.root.setOnClickListener { card.openDetail(this) }
         return Mounted(view.root) { scope, inputs ->
             scope.launch {
-                combine(db.changes.observe(card.tables), inputs) { _, i -> i }.conflate().collect { i ->
+                val changes: Flow<Any?> = if (card.liveSteps) combine(db.changes.observe(card.tables), TodaySteps.changes) { c, _ -> c } else db.changes.observe(card.tables)
+                combine(changes, inputs) { _, i -> i }.conflate().collect { i ->
                     val env = CardEnv(db, clock, i.day ?: clock.today(), i.units)
                     val data = try {
                         withContext(Dispatchers.IO) { card.load(env) }

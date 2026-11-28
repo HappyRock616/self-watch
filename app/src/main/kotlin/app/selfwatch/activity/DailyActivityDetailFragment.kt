@@ -60,7 +60,7 @@ data class DailyActivityOverlay(
         suspend fun load(db: SelfWatchDb, clock: Clock): DailyActivityOverlay {
             val today = clock.today()
             val first = today.plusDays(-(DAYS - 1))
-            val byDay = db.summaries.days(DayRange(first, today)).associateBy { it.day }
+            val byDay = TodaySteps.patch(db.summaries.days(DayRange(first, today)), clock).associateBy { it.day }
             val days = DayRange(first, today).days()
             fun col(f: (app.selfwatch.model.health.DaySummary) -> Int?) =
                 IntArray(days.size) { i -> byDay[days[i]]?.let(f) ?: OverlayMath.MISSING }

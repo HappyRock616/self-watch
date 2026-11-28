@@ -437,7 +437,9 @@ class DeviceManagerTest : ServiceDbTest() {
         val expected = events.filter {
             it !is WatchEvent.NotificationAction && it !is WatchEvent.Battery && it != WatchEvent.SecurePairingRequired
         }.map { id to it }
-        assertEquals(expected, seen.toList())
+        // Web requests run on their own (the watch is waiting), so they may arrive out of order; the rest keep order.
+        assertEquals(expected.filter { it.second !is WatchEvent.WebRequest }, seen.filter { it.second !is WatchEvent.WebRequest })
+        assertEquals(expected.filter { it.second is WatchEvent.WebRequest }, seen.filter { it.second is WatchEvent.WebRequest })
         assertEquals(listOf<WatchCommand>(WatchCommand.WebResponse(9, 200, byteArrayOf(1), "text/plain")), driver.sent.toList())
         assertEquals(64, dm.devices.value.single().info.batteryPct)
         dm.stop()

@@ -176,6 +176,9 @@ public class BleConnection internal constructor(
         /** Pipes opened successfully on this session; the next pipe's index in the capture. */
         var pipesOpened: Int = 0
 
+        /** The last MTU Android reported as negotiated on this link (also unasked, e.g. at connect on Android 14+), or 0. */
+        @Volatile var knownMtu: Int = 0
+
         init {
             queue.start()
         }
@@ -220,7 +223,10 @@ public class BleConnection internal constructor(
                 log?.record(BleLogFormat.DIR_IN, pipe.index, event.value)
                 pipe.inbox.trySend(event.value)
             }
-            else -> if (!s.queue.onEvent(event)) SwLog.d(TAG) { "stray callback $event" }
+            else -> {
+                if (event is GattEvent.MtuChanged && event.status == GattCodes.GATT_SUCCESS && event.mtu > DEFAULT_MTU) s.knownMtu = event.mtu
+                if (!s.queue.onEvent(event)) SwLog.d(TAG) { "stray callback $event" }
+            }
         }
     }
 
@@ -330,8 +336,12 @@ public class BleConnection internal constructor(
         lastServices = s.services.keys
 
         val mtu = s.queue.submit(mtuOp(s))
-        val negotiated = (mtu as? Outcome.Ok)?.value ?: DEFAULT_MTU
-        if (mtu is Outcome.Fail) SwLog.i(TAG, "MTU not negotiated (${mtu.error}); using $DEFAULT_MTU")
+        // A failed request does not undo an MTU Android already negotiated: keep that one rather than 23.
+        // Ref: Gadgetbridge 160beab41 service/btle/AbstractBTLESingleDeviceSupport.java:465-469 (MTU kept from any
+        // successful onMtuChanged), commit 86bcd933f (a failed re-negotiation no longer drops the link to 23)
+        val fallback = if (s.knownMtu > DEFAULT_MTU) s.knownMtu else DEFAULT_MTU
+        val negotiated = (mtu as? Outcome.Ok)?.value ?: fallback
+        if (mtu is Outcome.Fail) SwLog.i(TAG, "MTU not negotiated (${mtu.error}); using $fallback")
         if (s.ended.isCompleted) return Outcome.Fail(SwError.Io("link lost during setup"))
         _mtu.value = negotiated
         s.maxWrite = (negotiated - 3).coerceIn(DEFAULT_MAX_WRITE, MAX_ATTRIBUTE_LENGTH)
@@ -412,7 +422,13 @@ public class BleConnection internal constructor(
         name = "requestMtu",
         timeoutMs = timing.opTimeoutMs,
         fatalOnTimeout = false, // some stacks never answer; carry on with 23
-        start = { if (s.gatt.requestMtu(MTU_REQUEST)) GattApi.STATUS_OK else GattApi.STATUS_NOT_STARTED },
+        // Already negotiated (Android 14+ does it at connect): ask for that same MTU again, as Gadgetbridge does, since
+        // asking a different one can fail with GATT_INVALID_PDU. Ref: Gadgetbridge 86bcd933f
+        // service/btle/actions/RequestMtuAction.java run() (re-request the current MTU once it is above 23)
+        start = {
+            val ask = if (s.knownMtu > DEFAULT_MTU) s.knownMtu else MTU_REQUEST
+            if (s.gatt.requestMtu(ask)) GattApi.STATUS_OK else GattApi.STATUS_NOT_STARTED
+        },
         complete = { e ->
             (e as? GattEvent.MtuChanged)?.let {
                 if (it.status == GattCodes.GATT_SUCCESS && it.mtu >= DEFAULT_MTU) Outcome.Ok(it.mtu)
@@ -452,6 +468,8 @@ public class BleConnection internal constructor(
                 ?.takeIf { it.service == pipe.service && it.characteristic == pipe.tx }
                 ?.let { statusResult("write", it.status) }
         },
+        // Writes without response can find the stack's buffer full ("busy"); start again shortly instead of failing.
+        busyRetries = WRITE_BUSY_RETRIES,
     )
 
     /**
@@ -505,10 +523,16 @@ public class BleConnection internal constructor(
             val props = guard { s.gatt.properties(service, rx) } ?: return@withContext Outcome.Fail(SwError.PermissionMissing(BLUETOOTH_CONNECT))
             val enable = cccdValue(props) ?: return@withContext Outcome.Fail(SwError.Protocol("$rx cannot notify"))
 
-            // Use the write type the send characteristic supports: some (the Garmin watch-app service on newer
-            // watches) only accept writes without response and refuse writes with response (GATT status 3).
+            // Write without response whenever the send characteristic allows it, as Android and Gadgetbridge do by
+            // default. Writes with response cost one round trip per packet (about 100 ms at the watch's connection
+            // interval): a burst of reliable-layer packets then outlasts its 1 s resend timer and both sides resend
+            // (field capture 2026-11-27). Some characteristics (the Garmin watch-app service on newer watches) only
+            // accept writes without response and refuse writes with response (GATT status 3).
+            // Ref: Gadgetbridge 160beab41 service/btle/AbstractBTLESingleDeviceSupport.java:295,314-321 (synchronous
+            // writes are an opt-in setting, off by default; otherwise the characteristic's default write type is used,
+            // which Android sets to no-response when the property is present)
             val txProps = guard { s.gatt.properties(service, tx) } ?: 0
-            val noResponse = writeNoResponse || (txProps and PROP_WRITE_NO_RESPONSE != 0 && txProps and PROP_WRITE == 0)
+            val noResponse = writeNoResponse || txProps and PROP_WRITE_NO_RESPONSE != 0
             SwLog.i(TAG, "pipe $service tx props 0x${Integer.toHexString(txProps)}${if (noResponse) " (write without response)" else ""}")
             val pipe = Pipe(s, service, rx, tx, noResponse, s.pipesOpened and 0xFF, s.maxWrite)
             s.pipes[service to rx] = pipe // registered first so no early notification is lost
@@ -621,6 +645,7 @@ public class BleConnection internal constructor(
 
         // BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE and PROPERTY_WRITE.
         const val PROP_WRITE_NO_RESPONSE = 0x04
+        const val WRITE_BUSY_RETRIES = 5
         const val PROP_WRITE = 0x08
     }
 }

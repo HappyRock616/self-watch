@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import app.selfwatch.R
+import app.selfwatch.activity.TodaySteps
 import app.selfwatch.body.HeartCardLoader
 import app.selfwatch.body.cards.HeartRateNowCard
 import app.selfwatch.cards.Card
@@ -42,8 +43,8 @@ import app.selfwatch.ui.R as UiR
 object LiveCard : Card<LiveCard.Data>("live", CardTab.ACTIVITY, R.string.card_live, R.string.card_live_summary) {
 
     /**
-     * The newest stored heart rate ([bpm] at [bpmSec]), today's stored [steps] and the devices' names by
-     * id (to name the source of a live reading).
+     * The newest stored heart rate ([bpm] at [bpmSec]), today's [steps] ([TodaySteps]: synced or live) and
+     * the devices' names by id (to name the source of a live reading).
      */
     data class Data(val bpm: Int?, val bpmSec: Long?, val steps: Int?, val names: Map<Long, String>)
 
@@ -51,9 +52,12 @@ object LiveCard : Card<LiveCard.Data>("live", CardTab.ACTIVITY, R.string.card_li
 
     override val needs: Set<DataKind> = setOf(DataKind.LIVE)
 
+    override val liveSteps: Boolean = true
+
     override suspend fun load(env: CardEnv): Data {
         val heart = HeartCardLoader(env.db, env.clock).now()
-        val steps = env.db.summaries.day(env.clock.today())?.steps
+        val today = env.clock.today()
+        val steps = TodaySteps.of(env.db.summaries.day(today)?.steps, today, env.clock)
         return Data(heart.latestBpm, heart.latestSec, steps, env.db.devices.all().associate { it.id to it.name })
     }
 
@@ -83,7 +87,8 @@ object LiveCard : Card<LiveCard.Data>("live", CardTab.ACTIVITY, R.string.card_li
         val strapId = l?.hrSourceId?.takeIf { liveBpm != null }
         return Shown(
             bpm = liveBpm ?: data.bpm,
-            steps = l?.steps ?: data.steps,
+            // Never below today's count elsewhere ([TodaySteps], already in [data]).
+            steps = l?.steps?.let { maxOf(it, data.steps ?: 0) } ?: data.steps,
             live = l != null && (liveBpm != null || l.steps != null),
             bpmSec = if (liveBpm != null) l.tSec else data.bpmSec,
             source = l?.let { data.names[strapId ?: it.deviceId] },

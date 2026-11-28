@@ -152,8 +152,8 @@ object AppStartup {
     }
 
     /**
-     * Once after the update to 0.0.4: works out the stored days' active minutes from heart-rate zones
-     * (zone 2+) so the past is not left at 0.
+     * Once per rules version ([HrZoneStore.historyPending], [app.selfwatch.model.health.HrZoneMath.RULES_VERSION]):
+     * re-marks the stored days' active minutes with the current rules (ACSM % of heart-rate reserve).
      */
     private fun applyZonesOnce(g: AppGraph, scope: CoroutineScope) {
         scope.launch {
@@ -162,8 +162,9 @@ object AppStartup {
                     StepAutoGoal.update(g.db, SystemClock)
                     val store = HrZoneStore(g.db, SystemClock)
                     if (store.historyPending()) {
+                        if (store.upgradeOldDefault()) SwLog.i(TAG, "heart-rate zones: old % of max default switched to heart-rate reserve")
                         store.applyToHistory(SummaryBuilder(g.db, SystemClock))
-                        SwLog.i(TAG, "active minutes worked out from heart-rate zones")
+                        SwLog.i(TAG, "active minutes re-marked with the current heart-rate rules")
                     }
                 }
             } catch (e: CancellationException) {

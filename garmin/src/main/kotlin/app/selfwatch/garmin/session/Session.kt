@@ -29,6 +29,10 @@ public enum class SessionState { DISCONNECTED, LINK_UP, INFO_EXCHANGED, CONFIGUR
  * @property firstConnect send the pairing system events (pair complete, sync complete, setup wizard complete).
  * @property archiveAfterIngest set the archive flag after a file is safely stored.
  * @property handshakeTimeoutMs fail the connection if READY is not reached by then.
+ * @property requestTimeoutMs wait for the watch's answer to an ordinary request.
+ * @property chunkTimeoutMs wait for the next chunk of a download (restarts with every chunk).
+ * @property downloadRequestTimeoutMs wait for the answer to a download request. Long on purpose: Gadgetbridge has no
+ *   download timeouts, and giving up early leaves the watch sending a file nobody takes (field capture 2026-11-27).
  */
 public data class GarminConfig(
     val reliableLink: Boolean = true,
@@ -43,7 +47,8 @@ public data class GarminConfig(
     val model: String = "Android",
     val handshakeTimeoutMs: Long = 30_000,
     val requestTimeoutMs: Long = 10_000,
-    val chunkTimeoutMs: Long = 15_000,
+    val chunkTimeoutMs: Long = 30_000,
+    val downloadRequestTimeoutMs: Long = 30_000,
 )
 
 /**
@@ -109,4 +114,7 @@ public interface GfdiHandler {
      * for work the reference does on connect, such as asking for the installed apps.
      */
     public suspend fun onReady(session: GarminSessionContext) {}
+
+    /** Called when a sync starts (in its own coroutine on the session scope), for work the reference does on each sync. */
+    public suspend fun onSync(session: GarminSessionContext) {}
 }

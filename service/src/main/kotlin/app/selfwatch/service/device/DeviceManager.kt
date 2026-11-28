@@ -439,6 +439,12 @@ public class DeviceManager(
             noteSignInRequest(md.info.id, event.answered)
             return
         }
+        if (event is WatchEvent.WebRequest) {
+            // The watch is waiting for this answer: never let it queue behind a slow handler (a database write for
+            // the app list, say). Gadgetbridge handles each request as it arrives.
+            scope.launch { router.route(md, event) }
+            return
+        }
         router.route(md, event)
     }
 

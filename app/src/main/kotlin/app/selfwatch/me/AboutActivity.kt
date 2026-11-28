@@ -10,15 +10,14 @@ package app.selfwatch.me
 import android.os.Bundle
 import app.selfwatch.AppInfo
 import app.selfwatch.R
-import app.selfwatch.SelfWatchApp
-import app.selfwatch.devices.FileShare
+import app.selfwatch.debug.DebugTools
 import app.selfwatch.food.FoodViews
-import app.selfwatch.log.LogSinks
+import app.selfwatch.log.LogExport
 
 /**
  * About (C20): version, the slogan, licences (AGPL app, Apache-2.0 client kit, ODbL food data with
  * the Open Food Facts attribution), thanks to the reference projects, open-source notices for every
- * library in the app, and Export logs (shares the local log files; nothing is sent by the app).
+ * library in the app, and Export logs (one zip saved to Download/Self Watch, then an optional share; nothing is sent by the app).
  */
 class AboutActivity : MeScreenActivity() {
 
@@ -50,9 +49,6 @@ class AboutActivity : MeScreenActivity() {
         MeViews.add(logs.content, FoodViews.outlinedButton(this, getString(R.string.about_export_logs)) { exportLogs() })
     }
 
-    private fun exportLogs() {
-        (applicationContext as? SelfWatchApp)?.logFile?.flush()
-        val intent = FileShare.intent(this, FileShare.filesIn(LogSinks.dir(this)), "text/plain", "Self Watch logs", getString(R.string.devices_share_title))
-        if (intent == null || !FileShare.start(this, intent)) toast(getString(R.string.devices_share_none))
-    }
+    // Debug builds add the Bluetooth capture to the zip; release builds can't record one.
+    private fun exportLogs() = LogExport.run(this, this, withCapture = DebugTools.ENABLED)
 }

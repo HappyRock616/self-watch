@@ -39,10 +39,10 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Goals › Heart-rate zones, as on Garmin: Auto (zones as % of the maximum heart rate, which is picked up
+ * Goals › Heart-rate zones, as on Garmin: Auto (zones as % of heart-rate reserve; the maximum is picked up
  * from workouts, else 220 − age) with a manual override for the maximum, the resting heart rate, the
  * method (% of max or % of heart-rate reserve) and each zone's starting bpm. Saving re-works out the
- * stored active minutes (zone 2 and up) with the new zones.
+ * stored active minutes (ACSM, from 40% of heart-rate reserve) with the new maximum and resting heart rate.
  */
 class HrZonesFragment : DetailFragment() {
     private lateinit var method: MaterialButtonToggleGroup
@@ -52,7 +52,7 @@ class HrZonesFragment : DetailFragment() {
     private lateinit var status: TextView
     private lateinit var save: MaterialButton
 
-    private var picked = HrZoneMethod.MAX_HR
+    private var picked = HrZoneMethod.HRR
     private var autoMax = HrZoneMath.DEFAULT_MAX_HR
     private var autoRest = HrZoneMath.DEFAULT_RESTING_HR
     private var manualZones = false
@@ -70,7 +70,6 @@ class HrZonesFragment : DetailFragment() {
         top.addView(Views.text(ctx, UiR.style.TextAppearance_SelfWatch_Body, getString(R.string.zones_method)), Views.matchWrap(ctx, 12))
         method = Views.segments(ctx, listOf(getString(R.string.zones_method_max), getString(R.string.zones_method_hrr))) { i ->
             picked = HrZoneMethod.entries[i]
-            restField.first.isEnabled = picked == HrZoneMethod.HRR
             refreshAuto()
         }
         top.addView(method, Views.matchWrap(ctx, 4))
@@ -129,7 +128,7 @@ class HrZonesFragment : DetailFragment() {
             val (zones, max, rest) = withContext(Dispatchers.IO) { Triple(store.current(), store.maxHr(null), store.restingHr(null)) }
             val suggested = withContext(Dispatchers.IO) { HrZoneMath.suggestedMax(store.highestWorkoutHr(), zones.maxHr) }
             if (suggested != null) {
-                // As on Garmin watches without auto-detect: a higher workout heart rate is offered, never applied by itself.
+                // Only when a typed-in maximum is below a workout: auto already uses the highest workout.
                 suggestText.text = getString(R.string.zones_suggest, Fmt.number(suggested.toLong()))
                 suggestButton.text = getString(R.string.zones_suggest_use, Fmt.number(suggested.toLong()))
                 suggestButton.setOnClickListener {
@@ -146,7 +145,6 @@ class HrZonesFragment : DetailFragment() {
             restField.first.helperText = getString(R.string.zones_auto_value, Fmt.number(rest.first.toLong()), getString(restOrigin(rest.second)))
             picked = zones.method
             Views.selectSegment(method, zones.method.ordinal)
-            restField.first.isEnabled = picked == HrZoneMethod.HRR
             setText(maxField.second, if (zones.maxOrigin == MaxHrOrigin.MANUAL) zones.maxHr.toString() else "")
             setText(restField.second, if (zones.restingOrigin == RestingHrOrigin.MANUAL) zones.restingHr.toString() else "")
             manualZones = zones.manual
@@ -259,6 +257,7 @@ class HrZonesFragment : DetailFragment() {
 
         fun maxOrigin(o: MaxHrOrigin): Int = when (o) {
             MaxHrOrigin.DEFAULT -> R.string.zones_max_default
+            MaxHrOrigin.WORKOUT -> R.string.zones_max_workout
             else -> R.string.zones_max_age
         }
 

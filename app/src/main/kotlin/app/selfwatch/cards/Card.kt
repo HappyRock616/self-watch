@@ -155,6 +155,12 @@ abstract class Card<T>(
     /** Tables whose changes reload the card (never empty). */
     abstract val tables: Set<Table>
 
+    /**
+     * True when the card shows today's steps: it then also reloads when the watch's live step count changes
+     * ([app.selfwatch.activity.TodaySteps]).
+     */
+    open val liveSteps: Boolean get() = false
+
     /** The data the card needs from a device (any one of them); empty = always available. */
     open val needs: Set<DataKind> get() = emptySet()
 

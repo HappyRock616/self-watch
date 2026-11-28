@@ -8,13 +8,16 @@
 package app.selfwatch.garmin
 
 import app.selfwatch.garmin.features.AlarmsHandler
+import app.selfwatch.garmin.features.BatteryRequester
 import app.selfwatch.garmin.features.AppSettingsHandler
 import app.selfwatch.garmin.features.FindHandler
 import app.selfwatch.garmin.features.GpsAssist
+import app.selfwatch.garmin.features.LatestWeather
 import app.selfwatch.garmin.features.MusicHandler
 import app.selfwatch.garmin.features.NotificationsHandler
 import app.selfwatch.garmin.features.WatchAppsHandler
 import app.selfwatch.garmin.features.WeatherHandler
+import app.selfwatch.garmin.features.WeatherWeb
 import app.selfwatch.garmin.features.WebRequestHandler
 import app.selfwatch.garmin.pb.CorePbHandler
 import app.selfwatch.garmin.pb.ProtobufService
@@ -47,8 +50,11 @@ public class GarminFeatures(
     /** Music control. */
     public val music: MusicHandler = MusicHandler()
 
+    /** The latest forecast, shared by [weather] (FIT push) and [web] (the watch's own weather web requests). */
+    public val latestWeather: LatestWeather = LatestWeather()
+
     /** Weather. */
-    public val weather: WeatherHandler = WeatherHandler(clock, weatherRepushMs)
+    public val weather: WeatherHandler = WeatherHandler(clock, weatherRepushMs, latest = latestWeather)
 
     /** Find my phone / watch. */
     public val find: FindHandler = FindHandler(protobuf).also { protobuf.register(it.pb) }
@@ -66,8 +72,11 @@ public class GarminFeatures(
     public val appSettings: AppSettingsHandler = AppSettingsHandler(protobuf).also { protobuf.register(it.pb) }
 
     /** Watch-app web requests (and the data transfer service for large answers). */
-    public val web: WebRequestHandler = WebRequestHandler(protobuf, webResponseTimeoutMs).also { protobuf.register(it.pb) }
+    public val web: WebRequestHandler = WebRequestHandler(protobuf, webResponseTimeoutMs, weatherWeb = WeatherWeb(latestWeather, clock)).also { protobuf.register(it.pb) }
+
+    /** Battery level on connect and on each sync. */
+    public val battery: BatteryRequester = BatteryRequester(protobuf)
 
     /** All handlers, in the order the driver should ask them. */
-    public val handlers: List<GfdiHandler> = listOf(protobuf, notifications, music, weather, find, gpsAssist, alarms, apps, appSettings, web)
+    public val handlers: List<GfdiHandler> = listOf(protobuf, notifications, music, weather, find, gpsAssist, alarms, apps, appSettings, web, battery)
 }

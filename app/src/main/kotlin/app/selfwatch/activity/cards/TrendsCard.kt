@@ -66,6 +66,8 @@ object TrendsCard : Card<TrendsCard.Data>("trends", CardTab.ACTIVITY, R.string.c
 
     override val needs: Set<DataKind> = setOf(DataKind.STEPS, DataKind.DISTANCE, DataKind.ACTIVE_TIME, DataKind.ACTIVE_CALORIES)
 
+    override val liveSteps: Boolean = true
+
     override val defaultSize: CardSize get() = CardSize.LARGE
 
     override fun small(ctx: Context, data: Data): SmallFace? {

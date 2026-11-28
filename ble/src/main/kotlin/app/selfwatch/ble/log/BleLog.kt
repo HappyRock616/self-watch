@@ -17,6 +17,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
+import java.util.concurrent.Executor
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Optional Bluetooth capture (debug builds only: Devices › Debug). While [enabled], every write
@@ -24,6 +29,10 @@ import java.time.format.DateTimeParseException
  * Files older than [KEEP_DAYS] days are deleted when capture is turned on and when a new day's file
  * starts. Thread-safe; each record is flushed at once so a crash loses at most a partial record,
  * which the reader skips.
+ *
+ * With [async] (the app's instance), [record] only stamps the time and copies the bytes; the file
+ * write happens on one background thread, so the Bluetooth callback thread never waits for the disk.
+ * At most [MAX_QUEUED] records wait; beyond that records are dropped and counted ([dropped]).
  *
  * Captures contain message payloads (possibly notification text), so they stay on the phone unless
  * the user shares them from the export screen.
@@ -33,10 +42,28 @@ public class BleLog(
     public val dir: File,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val zone: ZoneId = ZoneId.systemDefault(),
+    private val async: Boolean = false,
 ) {
     private val lock = Any()
     private var out: OutputStream? = null
     private var outDay: LocalDate? = null
+    private val droppedCount = AtomicLong()
+
+    private val writer: ThreadPoolExecutor? by lazy {
+        if (!async) {
+            null
+        } else {
+            ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue(MAX_QUEUED)) { r ->
+                Thread(r, "ble-capture").apply { isDaemon = true }
+            }.apply {
+                allowCoreThreadTimeOut(true)
+                setRejectedExecutionHandler { _, _ -> droppedCount.incrementAndGet() }
+            }
+        }
+    }
+
+    /** Records dropped because the background writer fell behind. */
+    public val dropped: Long get() = droppedCount.get()
 
     /** Whether records are written. Turning it on runs the 7-day cleanup; turning it off closes the file. */
     @Volatile
@@ -51,12 +78,27 @@ public class BleLog(
     /** Appends one record if [enabled]. [direction] is a `BleLogFormat.DIR_*` value. Never throws. */
     public fun record(direction: Int, pipe: Int, bytes: ByteArray) {
         if (!enabled) return
+        val now = clockMs()
+        val payload = bytes.copyOf(minOf(bytes.size, BleLogFormat.MAX_PAYLOAD))
+        val w = writer
+        if (w == null) write(now, direction, pipe, payload) else w.execute { write(now, direction, pipe, payload) }
+    }
+
+    /** Waits up to [timeoutMs] for queued records to reach the file (no-op without [async]). */
+    public fun flush(timeoutMs: Long = 5_000) {
+        val w = writer ?: return
+        try {
+            w.submit {}.get(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (e: Exception) {
+            SwLog.w(TAG, "capture flush did not finish", e)
+        }
+    }
+
+    private fun write(now: Long, direction: Int, pipe: Int, payload: ByteArray) {
         synchronized(lock) {
             if (!enabled) return
-            val now = clockMs()
             try {
                 val stream = streamFor(day(now))
-                val payload = if (bytes.size > BleLogFormat.MAX_PAYLOAD) bytes.copyOf(BleLogFormat.MAX_PAYLOAD) else bytes
                 stream.write(BleLogFormat.encode(BleLogRecord(now, direction, pipe, payload)))
                 stream.flush()
             } catch (e: IOException) {
@@ -128,7 +170,10 @@ public class BleLog(
         /** Days of captures kept. */
         public const val KEEP_DAYS: Int = 7
 
+        /** Records that may wait for the background writer. */
+        public const val MAX_QUEUED: Int = 20_000
+
         /** A log in the app's `files/blelog/` directory. */
-        public fun forContext(context: Context): BleLog = BleLog(File(context.filesDir, "blelog"))
+        public fun forContext(context: Context): BleLog = BleLog(File(context.filesDir, "blelog"), async = true)
     }
 }

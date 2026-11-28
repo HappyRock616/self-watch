@@ -37,6 +37,8 @@ object TodayRingsCard : Card<Rings>("today_rings", CardTab.ACTIVITY, R.string.ca
 
     override suspend fun load(env: CardEnv): Rings = ActivityLoader(env.db, env.clock).rings()
 
+    override val liveSteps: Boolean = true
+
     override val needs: Set<DataKind> = setOf(DataKind.STEPS, DataKind.ACTIVE_TIME, DataKind.ACTIVE_CALORIES)
 
     override fun openDetail(host: CardHost): Boolean {

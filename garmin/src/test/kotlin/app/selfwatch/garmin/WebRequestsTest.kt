@@ -12,18 +12,24 @@ package app.selfwatch.garmin
 import app.selfwatch.garmin.FeatureRig.Companion.settle
 import app.selfwatch.garmin.FeatureRig.Companion.withRig
 import app.selfwatch.garmin.appmsg.CiqCodec
+import app.selfwatch.garmin.features.OauthWeb
 import app.selfwatch.garmin.features.WebRequestHandler
 import app.selfwatch.garmin.gfdi.FeatureReplies
 import app.selfwatch.garmin.gfdi.GfdiId
 import app.selfwatch.garmin.pb.proto.DataTransferProto
 import app.selfwatch.garmin.pb.proto.HttpProto
 import app.selfwatch.garmin.pb.proto.SmartProto.Smart
+import app.selfwatch.garmin.session.GarminConfig
 import app.selfwatch.garmin.session.GarminCapability
 import app.selfwatch.model.result.Outcome
 import app.selfwatch.model.result.SwError
+import app.selfwatch.model.time.Day
 import app.selfwatch.model.watch.CiqValue
 import app.selfwatch.model.watch.WatchCommand
 import app.selfwatch.model.watch.WatchEvent
+import app.selfwatch.model.watch.WeatherCondition
+import app.selfwatch.model.watch.WeatherDay
+import app.selfwatch.model.watch.WeatherNow
 import com.google.protobuf.ByteString
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -271,6 +277,220 @@ class WebRequestsTest {
             settle()
             assertTrue(r.events.none { it is WatchEvent.WebRequest })
             assertEquals(HttpProto.RawResourceResponse.Status.UNKNOWN, answerTo(r, 370).rawResourceResponse.status)
+        }
+    }
+
+    @Test
+    fun garminServerRequestsAreAnsweredAtOnceWithTimedOut() = runTest {
+        // Field capture 2026-11-27: the watch's burst of Garmin requests (weather, app store, push tokens) on every
+        // connect went through the app and came back late, one at a time. Gadgetbridge answers them at once, unsent.
+        withRig(web) { r ->
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 390, webRequest(url = "https://api.gcs.garmin.com/weather/v2/forecast/day?lat=1", method = HttpProto.HttpMethod.GET, body = null).toByteArray())
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 391, rawRequest("https://services.garmin.com/appsLibraryExternalServices/api").toByteArray())
+            settle()
+            assertTrue("never sent to the app", r.events.none { it is WatchEvent.WebRequest })
+            assertEquals(HttpProto.WebResponse.Status.NETWORK_REQUEST_TIMED_OUT, answerTo(r, 390).connectIqHttpResponse.status)
+            assertEquals(HttpProto.RawResourceResponse.Status.NETWORK_REQUEST_TIMED_OUT, answerTo(r, 391).rawResourceResponse.status)
+            // GPS help is the exception: it still goes to the app.
+            ask(r, rawRequest("https://api.gcs.garmin.com/ephemeris/cpe/sony/lle?coverage=WEEKS_1"), 392)
+        }
+        assertTrue(WebRequestHandler.isGarminHost("https://cache.dciwx.com/x"))
+        assertTrue(!WebRequestHandler.isGarminHost("https://notgarmin.com/x"))
+        assertTrue(!WebRequestHandler.isGarminHost("https://example.org/garmin.com"))
+    }
+
+    private fun oauthPost(url: String, body: String?): Smart {
+        val r = HttpProto.RawResourceRequest.newBuilder().setUrl(url).setMethod(HttpProto.HttpMethod.POST)
+        body?.let { r.setRawBody(ByteString.copyFromUtf8(it)) }
+        return Smart.newBuilder().setConnectIqHttpService(HttpProto.HttpService.newBuilder().setRawResourceRequest(r)).build()
+    }
+
+    private fun json(resp: HttpProto.RawResourceResponse): String {
+        val b = resp.resourceData.toByteArray()
+        val bytes = if (b.size > 1 && b[0] == 0x1f.toByte() && b[1] == 0x8b.toByte()) GZIPInputStream(b.inputStream()).readBytes() else b
+        return String(bytes, Charsets.UTF_8)
+    }
+
+    @Test
+    fun signInTokenRequestsGetFakeTokensWhenFakeSignInIsOn() = runTest {
+        // Gadgetbridge 37d15e615: without a snake_case answer to connect_exchange the watch re-asks every minute and
+        // never asks for weather.
+        withRig(web, config = GarminConfig(syncOnConnect = false, fakeAuth = true)) { r ->
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 600, oauthPost("https://connectapi.garmin.com/oauth/connect_exchange/token", "x=1").toByteArray())
+            settle() // one at a time: the fake watch keeps one partial protobuf message
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 601, oauthPost("https://connectapi.garmin.com/oauth/refresh_token/token", "grant_type=refresh_token&refresh_token=keepme&client_id=c").toByteArray())
+            settle() // one at a time: the fake watch keeps one partial protobuf message
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 602, oauthPost("https://services.garmin.com/oauthTokenExchangeService/connectToIT", null).toByteArray())
+            settle() // one at a time: the fake watch keeps one partial protobuf message
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 603, oauthPost("https://connectapi.garmin.com/oauth/unknown", null).toByteArray())
+            settle() // one at a time: the fake watch keeps one partial protobuf message
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 604, rawRequest("https://connectapi.garmin.com/oauth/connect_exchange/token").toByteArray()) // GET
+            settle() // one at a time: the fake watch keeps one partial protobuf message
+            assertTrue("never sent to the app", r.events.none { it is WatchEvent.WebRequest })
+            val exchange = answerTo(r, 600).rawResourceResponse
+            assertEquals(HttpProto.RawResourceResponse.Status.OK, exchange.status)
+            assertEquals(200, exchange.httpStatusCode)
+            assertTrue(json(exchange).contains("\"access_token\":\"") && json(exchange).contains("\"token_type\":\"Bearer\""))
+            assertTrue(json(answerTo(r, 601).rawResourceResponse).contains("\"refresh_token\":\"keepme\""))
+            assertTrue(json(answerTo(r, 602).rawResourceResponse).contains("\"accessToken\":\""))
+            assertEquals(HttpProto.RawResourceResponse.Status.NETWORK_REQUEST_TIMED_OUT, answerTo(r, 603).rawResourceResponse.status)
+            assertEquals(HttpProto.RawResourceResponse.Status.NETWORK_REQUEST_TIMED_OUT, answerTo(r, 604).rawResourceResponse.status)
+        }
+    }
+
+    @Test
+    fun signInTokenRequestsTimeOutWhenFakeSignInIsOff() = runTest {
+        withRig(web) { r ->
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 610, oauthPost("https://connectapi.garmin.com/oauth/connect_exchange/token", null).toByteArray())
+            settle()
+            assertEquals(HttpProto.RawResourceResponse.Status.NETWORK_REQUEST_TIMED_OUT, answerTo(r, 610).rawResourceResponse.status)
+        }
+        assertEquals("keepme", OauthWeb.refreshTokenOf("grant_type=refresh_token&refresh_token=keepme"))
+        assertEquals(null, OauthWeb.refreshTokenOf("grant_type=refresh_token"))
+    }
+
+    // Monday 2026-11-23 in the rig's America/Detroit zone (FeatureRig.T0).
+    private val weather = WatchCommand.Weather(
+        WeatherNow(FeatureRig.T0, 119, 90, WeatherCondition.PARTLY_CLOUDY, 81, 180, 270, "Ann Arbor"),
+        listOf(
+            WeatherDay(Day(20261122), 0, 10, WeatherCondition.RAIN, 90), // yesterday: not sent
+            WeatherDay(Day(20261123), 15, 92, WeatherCondition.CLOUDY, 20),
+            WeatherDay(Day(20261124), -30, 21, WeatherCondition.SNOW, 70),
+            WeatherDay(Day(20261125), -45, 4, WeatherCondition.CLEAR, null),
+            WeatherDay(Day(20261126), 10, 50, WeatherCondition.CLOUDY, 10),
+        ),
+    )
+
+    private fun s(v: String) = CiqValue.Str(v)
+    private fun dict(vararg e: Pair<String, CiqValue>) = CiqValue.Dict(linkedMapOf(*e.map { s(it.first) to it.second }.toTypedArray()))
+    private fun wv(v: CiqValue, units: String) = dict("value" to v, "units" to s(units))
+    private fun body(resp: HttpProto.WebResponse): CiqValue = (CiqCodec.decode(resp.httpBody.toByteArray()) as Outcome.Ok).value
+
+    @Test
+    fun weatherRequestsAreAnsweredFromTheLatestForecast() = runTest {
+        withRig(web) { r ->
+            r.features.latestWeather.current = weather
+            val get = HttpProto.HttpMethod.GET
+
+            // Current conditions, default units (CELSIUS, METERS_PER_SECOND); unknown values are left out.
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 400, webRequest(url = "https://api.gcs.garmin.com/weather/v2/current?lat=42.28&lon=-83.74&provider=dci", method = get, body = null).toByteArray())
+            settle()
+            val cur = answerTo(r, 400).connectIqHttpResponse
+            assertEquals(HttpProto.WebResponse.Status.OK, cur.status)
+            assertEquals(200, cur.httpStatusCode)
+            val expectedCurrent = dict(
+                "epochSeconds" to CiqValue.Num(FeatureRig.T0),
+                "temperature" to wv(CiqValue.Num(12), "CELSIUS"), // 11.9 °C → 285 K → 285 - 273
+                "description" to s("few clouds"),
+                "icon" to CiqValue.Num(8),
+                "feelsLikeTemperature" to wv(CiqValue.Num(9), "CELSIUS"),
+                "relativeHumidity" to CiqValue.Num(81),
+                "wind" to dict("speed" to wv(CiqValue.Dbl(5.0), "METERS_PER_SECOND"), "directionString" to s("W"), "direction" to CiqValue.Num(270)),
+                "locationName" to s("Ann Arbor"),
+                "pressureChange" to wv(CiqValue.Dbl(0.0), "INCHES_OF_MERCURY"),
+            )
+            assertEquals(expectedCurrent, body(cur))
+
+            // Daily forecast v2: today (from the current values) plus min(duration, later days) - 1 more.
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 401, webRequest(url = "https://api.gcs.garmin.com/weather/v2/forecast/day?lat=42.28&lon=-83.74&duration=3&tempUnit=CELSIUS&provider=dci&speedUnit=KILOMETERS_PER_HOUR", method = get, body = null).toByteArray())
+            settle()
+            val days = body(answerTo(r, 401).connectIqHttpResponse) as CiqValue.Arr
+            assertEquals(3, days.v.size)
+            val today = dict(
+                "dayOfWeek" to CiqValue.Num(1), // Monday
+                "description" to s("few clouds"),
+                "summary" to s("few clouds"),
+                "high" to wv(CiqValue.Num(9), "CELSIUS"),
+                "low" to wv(CiqValue.Num(2), "CELSIUS"),
+                "precipProb" to CiqValue.Num(20),
+                "icon" to CiqValue.Num(8),
+                "wind" to dict("speed" to wv(CiqValue.Dbl(18.0), "KILOMETERS_PER_HOUR"), "directionString" to s("W"), "direction" to CiqValue.Num(270)),
+                "humidity" to CiqValue.Num(81),
+            )
+            assertEquals(today, days.v[0])
+            val tuesday = dict(
+                "dayOfWeek" to CiqValue.Num(2),
+                "description" to s("snow"),
+                "summary" to s("snow"),
+                "high" to wv(CiqValue.Num(2), "CELSIUS"),
+                "low" to wv(CiqValue.Num(-3), "CELSIUS"),
+                "precipProb" to CiqValue.Num(70),
+                "icon" to CiqValue.Num(38),
+                "wind" to dict("speed" to wv(CiqValue.Dbl(0.0), "KILOMETERS_PER_HOUR"), "directionString" to s("N"), "direction" to CiqValue.Num(0)),
+            )
+            assertEquals(tuesday, days.v[1])
+            val wednesday = days.v[2] as CiqValue.Dict
+            assertEquals(CiqValue.Num(3), wednesday.v[s("dayOfWeek")])
+            assertEquals(CiqValue.Num(5), wednesday.v[s("icon")])
+            assertNull("no precipitation known", wednesday.v[s("precipProb")])
+
+            // v1 counts days from Sunday = 1; the default duration is 5, and with 3 later days the reference's
+            // min(duration, later days) - 1 gives today + 2.
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 402, webRequest(url = "https://api.gcs.garmin.com/weather/v1/forecast/day?lat=42&lon=-83", method = get, body = null).toByteArray())
+            settle()
+            val v1 = body(answerTo(r, 402).connectIqHttpResponse) as CiqValue.Arr
+            assertEquals(listOf(2L, 3L, 4L), v1.v.map { ((it as CiqValue.Dict).v[s("dayOfWeek")] as CiqValue.Num).v })
+
+            // Hourly: Self Watch has no hourly forecast, so the list is empty (the reference with no hourly data).
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 403, webRequest(url = "https://api.gcs.garmin.com/weather/v2/forecast/hour?lat=42&lon=-83&duration=12", method = get, body = null).toByteArray())
+            settle()
+            assertEquals(CiqValue.Arr(emptyList()), body(answerTo(r, 403).connectIqHttpResponse))
+
+            // Raw request, gzip, Fahrenheit and km/h, through cache.dciwx.com.
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 404, rawRequest("https://cache.dciwx.com/weather/v1/current?tempUnit=FAHRENHEIT&speedUnit=KILOMETERS_PER_HOUR", headers = mapOf("Accept-Encoding" to "gzip")).toByteArray())
+            settle()
+            val raw = answerTo(r, 404).rawResourceResponse
+            assertEquals(HttpProto.RawResourceResponse.Status.OK, raw.status)
+            assertEquals(200, raw.httpStatusCode)
+            assertEquals(mapOf("Content-Type" to "application/json", "Content-Encoding" to "gzip"), raw.headersList.associate { it.key to it.value })
+            val text = String(GZIPInputStream(raw.resourceData.newInput()).readAllBytes(), Charsets.UTF_8)
+            assertTrue(text, text.startsWith("""{"epochSeconds":${FeatureRig.T0},"temperature":{"value":53.33"""))
+            assertTrue(text, text.contains(""""units":"FAHRENHEIT"}"""))
+            assertTrue(text, text.contains(""""wind":{"speed":{"value":18.0,"units":"KILOMETERS_PER_HOUR"},"directionString":"W","direction":270}"""))
+
+            // pointWinds: JSON only; no hourly data, so no winds.
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 405, webRequest(url = "https://api.gcs.garmin.cn/weather/pointWinds?lat=42.5&lon=-83.25&rspFmt=json", method = get, body = null).toByteArray())
+            settle()
+            val winds = dict("CcPointWinds" to dict("i" to CiqValue.Num(FeatureRig.T0), "lat" to CiqValue.Dbl(42.5), "lon" to CiqValue.Dbl(-83.25), "W" to CiqValue.Arr(emptyList())))
+            assertEquals(winds, body(answerTo(r, 405).connectIqHttpResponse))
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 406, webRequest(url = "https://api.gcs.garmin.com/weather/pointWinds?lat=1&lon=2&rspFmt=pb", method = get, body = null).toByteArray())
+            // Unknown weather path, and a weather path on a Garmin host the reference does not intercept.
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 407, webRequest(url = "https://api.gcs.garmin.com/weather/v1/calibration/altimeter?lat=1&lon=2", method = get, body = null).toByteArray())
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 408, webRequest(url = "https://services.garmin.com/weather/v2/current", method = get, body = null).toByteArray())
+            // A non-weather Garmin path is still refused, weather or not.
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 409, rawRequest("https://api.gcs.garmin.com/appsLibraryExternalServices/api").toByteArray())
+            settle()
+            for (id in 406..408) assertEquals(HttpProto.WebResponse.Status.NETWORK_REQUEST_TIMED_OUT, answerTo(r, id).connectIqHttpResponse.status)
+            assertEquals(HttpProto.RawResourceResponse.Status.NETWORK_REQUEST_TIMED_OUT, answerTo(r, 409).rawResourceResponse.status)
+            assertTrue("never sent to the app", r.events.none { it is WatchEvent.WebRequest })
+
+            // Local requests (the sailing companion) still go to the app.
+            val local = ask(r, webRequest(), 410)
+            assertEquals("http://127.0.0.1:8080/tcs/status", local.url)
+            val other = ask(r, rawRequest("https://example.org/weather/v2/current"), 411)
+            assertEquals("https://example.org/weather/v2/current", other.url)
+        }
+    }
+
+    @Test
+    fun weatherRequestsWithoutWeatherTimeOut() = runTest {
+        withRig(web) { r ->
+            assertNull(r.features.latestWeather.current)
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 420, webRequest(url = "https://api.gcs.garmin.com/weather/v2/current?lat=1&lon=2", method = HttpProto.HttpMethod.GET, body = null).toByteArray())
+            r.watch.sendProtobuf(GfdiId.PROTOBUF_REQUEST, 421, rawRequest("https://cache.dciwx.com/weather/v2/forecast/day?duration=5").toByteArray())
+            settle()
+            assertEquals(HttpProto.WebResponse.Status.NETWORK_REQUEST_TIMED_OUT, answerTo(r, 420).connectIqHttpResponse.status)
+            assertEquals(HttpProto.RawResourceResponse.Status.NETWORK_REQUEST_TIMED_OUT, answerTo(r, 421).rawResourceResponse.status)
+            assertTrue(r.events.none { it is WatchEvent.WebRequest })
+        }
+    }
+
+    @Test
+    fun weatherCommandFeedsTheWebAnswers() = runTest {
+        // Kept even when the watch cannot take the FIT push (no WEATHER_CONDITIONS here).
+        withRig(web) { r ->
+            assertTrue(r.driver.send(weather) is Outcome.Fail)
+            assertEquals(weather, r.features.latestWeather.current)
         }
     }
 

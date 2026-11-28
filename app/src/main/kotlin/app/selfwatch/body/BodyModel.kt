@@ -15,6 +15,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.selfwatch.AppGraph
 import app.selfwatch.activity.ActivityGoals
 import app.selfwatch.activity.ActivityWeek
+import app.selfwatch.activity.TodaySteps
 import app.selfwatch.db.SelfWatchDb
 import app.selfwatch.db.Table
 import app.selfwatch.devices.WatchCard
@@ -225,7 +226,7 @@ class BodyLoader(private val db: SelfWatchDb, private val clock: Clock) {
             weekActive = (weekActive ?: 0) + m
         }
         return StepsInfo(
-            steps = s?.steps ?: totals[today]?.steps?.toInt(),
+            steps = TodaySteps.of(s?.steps ?: totals[today]?.steps?.toInt(), today, clock),
             stepsGoal = ActivityGoals.steps(db, today),
             activeMin = weekActive,
             activeMinGoal = ActivityGoals.activeMinWeek(db, today),

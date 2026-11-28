@@ -49,6 +49,10 @@ internal class FakeGatt(
     var discoverReplies: ArrayDeque<Reply> = ArrayDeque()
     var mtuReply: Reply = Reply.OK
     var mtuValue: Int = 517
+    var mtuStatus: Int = 0
+
+    /** An MTU Android reports by itself right after connecting (Android 14+), or null. */
+    var mtuAtConnect: Int? = null
     var writeReply: Reply = Reply.OK
     var writeStatus: (Int) -> Int = { GattCodes.GATT_SUCCESS }
     var descriptorReply: Reply = Reply.OK
@@ -83,7 +87,10 @@ internal class FakeGatt(
         val s = Session(listener)
         sessions += s
         when (connectScript(n)) {
-            ConnectScript.SUCCEED -> deliver { listener.onConnectionStateChange(0, GattCodes.STATE_CONNECTED) }
+            ConnectScript.SUCCEED -> deliver {
+                listener.onConnectionStateChange(0, GattCodes.STATE_CONNECTED)
+                mtuAtConnect?.let { listener.onMtuChanged(it, 0) }
+            }
             ConnectScript.FAIL_133 -> deliver { listener.onConnectionStateChange(133, GattCodes.STATE_DISCONNECTED) }
             else -> Unit
         }
@@ -125,7 +132,7 @@ internal class FakeGatt(
         override fun requestMtu(mtu: Int): Boolean {
             if (mtuReply == Reply.NOT_STARTED) return false
             begin("mtu $mtu")
-            if (mtuReply == Reply.OK) end { listener.onMtuChanged(mtuValue, 0) } else inFlight.decrementAndGet()
+            if (mtuReply == Reply.OK) end { listener.onMtuChanged(mtuValue, mtuStatus) } else inFlight.decrementAndGet()
             return true
         }
 

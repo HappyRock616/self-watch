@@ -35,7 +35,9 @@ class DebugToolsShownTest {
         assertTrue(DebugTools.ENABLED)
         val s = DebugUiProbe.screens(app)
         assertTrue(s.getValue("Body").containsAll(listOf("Load demo data", "Clear demo data")))
-        assertTrue(s.getValue("Devices").containsAll(listOf("Debug", "Bluetooth capture", "Share Bluetooth capture", "Share logs")))
+        assertTrue(s.getValue("Devices").containsAll(listOf("Debug", "Bluetooth capture", "Export logs and capture")))
+        // One zip export; the old separate capture share button is hidden.
+        assertFalse(s.getValue("Devices").contains("Share Bluetooth capture"))
         assertTrue(s.getValue("Watch settings").contains("Bluetooth capture"))
         assertTrue(s.getValue("Watch app settings").contains("Show raw keys"))
         assertTrue(s.getValue("Settings").containsAll(listOf("Advanced", "Bluetooth capture")))

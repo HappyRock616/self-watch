@@ -17,16 +17,18 @@ import app.selfwatch.model.time.TimeRange
 import java.time.ZoneId
 
 /**
- * Marks each stored activity minute moderate or vigorous from its heart-rate zone ([HrZoneMath]):
- * zone 2–3 moderate (2), zone 4–5 vigorous (3), below zone 2 still (0) or moving (1).
+ * Marks each stored activity minute moderate or vigorous from its heart rate ([HrZoneMath.intensityOf],
+ * ACSM): from 40% of heart-rate reserve moderate (2), from 60% vigorous (3), below that still (0) or
+ * moving (1). The thresholds ([HrZoneSet.activeBounds][app.selfwatch.model.health.HrZoneSet.activeBounds])
+ * do not depend on the zone bounds.
  *
  * **Rules**
- * - A minute's zone is the highest zone of the heart-rate readings in it. The watch reads heart rate
- *   about once a minute, sometimes every two; a minute with no reading takes the reading of the minute
- *   before it (never older).
+ * - A minute's heart rate is the highest reading in it. The watch reads heart rate about once a minute,
+ *   sometimes every two; a minute with no reading takes the reading of the minute before it (never
+ *   older).
  * - Only the watch's own minutes and readings are used (a heart-rate strap has no activity minutes).
- *   A minute in zone 2+ with a reading but no activity row (say, a stationary bike) is added with no
- *   steps.
+ *   A moderate-or-higher minute with a reading but no activity row (say, a stationary bike) is added with
+ *   no steps.
  * - "Moving" is steps in the minute, or the watch's own moving mark.
  * - Without a reading the minute is not exercise, whatever the watch's raw level says.
  */
@@ -35,40 +37,40 @@ public object IntensityClassifier {
     private const val CHUNK_SEC = 7 * 86_400L
 
     /**
-     * The minutes of one device whose intensity changes, plus new zone-2+ minutes. [minutes] and [hr]
-     * belong to the same device; [bounds] are the zone bounds.
+     * The minutes of one device whose intensity changes, plus new moderate-or-higher minutes. [minutes]
+     * and [hr] belong to the same device; [active] is the lowest bpm of moderate and of vigorous activity.
      */
-    public fun classify(deviceId: Long, minutes: List<ActivityMinute>, hr: List<MetricSample>, bounds: List<Int>): List<ActivityMinute> {
-        val zoneByMinute = java.util.TreeMap<Long, Int>()
+    public fun classify(deviceId: Long, minutes: List<ActivityMinute>, hr: List<MetricSample>, active: List<Int>): List<ActivityMinute> {
+        val bpmByMinute = java.util.TreeMap<Long, Int>()
         for (s in hr) {
             if (s.value <= 0) continue
             val m = Math.floorDiv(s.tSec, MIN) * MIN
-            val z = HrZoneMath.zoneOf(s.value, bounds)
-            if ((zoneByMinute[m] ?: -1) < z) zoneByMinute[m] = z
+            if ((bpmByMinute[m] ?: -1) < s.value) bpmByMinute[m] = s.value
         }
-        fun zoneAt(m: Long): Int {
-            zoneByMinute[m]?.let { return it }
-            return zoneByMinute[m - MIN] ?: 0
+        fun bpmAt(m: Long): Int {
+            bpmByMinute[m]?.let { return it }
+            return bpmByMinute[m - MIN] ?: 0
         }
         val out = ArrayList<ActivityMinute>()
         val seen = HashSet<Long>(minutes.size * 2)
         for (m in minutes) {
             seen += m.tSec
-            val level = HrZoneMath.intensityOf(zoneAt(m.tSec), moving = m.steps > 0 || m.intensity == 1)
+            val level = HrZoneMath.intensityOf(bpmAt(m.tSec), active, moving = m.steps > 0 || m.intensity == 1)
             if (level != m.intensity) out += m.copy(intensity = level)
         }
-        for ((m, z) in zoneByMinute) {
-            if (m in seen || z < HrZoneMath.MODERATE_ZONE) continue
-            out += ActivityMinute(deviceId, m, 0, 0, 0, HrZoneMath.intensityOf(z, moving = false), null)
+        for ((m, bpm) in bpmByMinute) {
+            if (m in seen) continue
+            val level = HrZoneMath.intensityOf(bpm, active, moving = false)
+            if (level >= 2) out += ActivityMinute(deviceId, m, 0, 0, 0, level, null)
         }
         return out
     }
 
     /**
-     * Re-marks the stored minutes in [range] with [bounds], a week at a time. Returns the local days in
-     * [zone] that changed (their day summaries need a refresh).
+     * Re-marks the stored minutes in [range] with the [active] thresholds, a week at a time. Returns the
+     * local days in [zone] that changed (their day summaries need a refresh).
      */
-    public suspend fun reclassify(db: SelfWatchDb, range: TimeRange, bounds: List<Int>, zone: ZoneId): Set<Day> {
+    public suspend fun reclassify(db: SelfWatchDb, range: TimeRange, active: List<Int>, zone: ZoneId): Set<Day> {
         val days = HashSet<Day>()
         var start = Math.floorDiv(range.startSec, MIN) * MIN
         while (start < range.endSec) {
@@ -79,7 +81,7 @@ public object IntensityClassifier {
                 val hr = db.metrics.series(MetricKind.HEART_RATE, TimeRange(start - MIN, end)).groupBy { it.deviceId }
                 val changes = ArrayList<ActivityMinute>()
                 for ((dev, ms) in minutes) {
-                    val c = classify(dev, ms, hr[dev].orEmpty().sortedBy { it.tSec }, bounds)
+                    val c = classify(dev, ms, hr[dev].orEmpty().sortedBy { it.tSec }, active)
                     changes += c.filter { it.tSec in start until end }
                 }
                 if (changes.isNotEmpty()) {
