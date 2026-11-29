@@ -177,8 +177,7 @@ class TrendChartView @JvmOverloads constructor(
     private fun textHeight(): Float = textPaint.descent() - textPaint.ascent()
 
     private fun maxValue(): Double {
-        var m = 0.0
-        for (v in values) if (v >= 0) m = max(m, v.toDouble() / scale)
+        var m = ChartMath.barTop(values.filter { it >= 0 }.map { it.toDouble() / scale })
         goal?.let { m = max(m, it.toDouble() / scale) }
         return m
     }
@@ -208,7 +207,8 @@ class TrendChartView @JvmOverloads constructor(
 
     private fun y(v: Double): Float {
         val t = ticks ?: return plot.bottom
-        return ChartMath.valueToY(v, t.lo, t.hi, plot.top, plot.bottom)
+        // Clamped: an outlier left out of the scale (ChartMath.barTop) is cut off at the top.
+        return ChartMath.valueToY(v, t.lo, t.hi, plot.top, plot.bottom).coerceIn(plot.top, plot.bottom)
     }
 
     private fun slotLeft(i: Int): Float = plot.left + plot.width() * i / max(1, values.size)

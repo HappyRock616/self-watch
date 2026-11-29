@@ -82,11 +82,13 @@ internal object BarsMath {
         return (nice * base).toFloat()
     }
 
-    /** Scale top for the chart: a nice number covering every value and the goal line. */
+    /**
+     * Scale top for the chart: a nice number covering the values and the goal line. A single outlier
+     * (see `charts.ChartMath.barTop`) does not set the scale; its bar is cut off at the top.
+     */
     fun scaleMax(series: List<IntArray>, goal: Float?): Float {
-        var m = goal ?: 0f
-        for (values in series) for (v in values) m = max(m, v.toFloat())
-        return niceCeil(m)
+        val top = app.selfwatch.ui.charts.ChartMath.barTop(series.flatMap { s -> s.map { it.toDouble() } })
+        return niceCeil(max(goal ?: 0f, top.toFloat()))
     }
 
     /** Y pixel for [value] on a 0..[max] scale drawn between [top] and [bottom]; clamped to the area. */

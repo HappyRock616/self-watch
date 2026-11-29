@@ -72,7 +72,6 @@ object TodayTimelineCard : Card<TodayTimelineCard.Data>("today_timeline", CardTa
     override fun createView(host: CardHost, parent: ViewGroup): CardView<Data> = Holder(host, parent)
 
     private const val HOUR_SEC = 3_600L
-    private const val DAY_SEC = 86_400L
 
     private class Holder(private val host: CardHost, parent: ViewGroup) : CardView<Data>(CardView.inflate(parent, R.layout.card_activity_today_timeline)) {
         private val caption = find<TextView>(R.id.tt_caption)
@@ -119,7 +118,8 @@ object TodayTimelineCard : Card<TodayTimelineCard.Data>("today_timeline", CardTa
             }
             val zone = ZoneId.systemDefault()
             chart.zone = zone
-            val range = TimeRange(t.dayStartSec, t.dayStartSec + DAY_SEC)
+            // The day as long as it really is (23 or 25 hours on a daylight-saving change).
+            val range = TimeRange(t.dayStartSec, t.dayStartSec + t.stepsPerHour.size * HOUR_SEC)
             if (chart.range != range) chart.range = range
             chart.layers = layers
             chart.bindChips(chips)

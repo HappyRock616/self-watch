@@ -101,6 +101,8 @@
     <!-- O4 training and recovery -->
     <string name="training_title">Training and recovery</string>
     <string name="training_layer_load">Effort</string>
+    <!-- Unit on the Training chart's Effort axis: training load points (no physical unit). -->
+    <string name="unit_load">pts</string>
     <string name="training_layer_intensity">Intensity minutes</string>
     <string name="training_layer_hrv">HRV, 7-day average</string>
     <string name="training_layer_band">Your usual HRV</string>

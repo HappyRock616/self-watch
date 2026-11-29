@@ -25,6 +25,7 @@ import app.selfwatch.ui.charts.ChartPalette
 import app.selfwatch.ui.charts.LineLayer
 import app.selfwatch.ui.charts.StageLayer
 import app.selfwatch.ui.charts.StageSpan
+import app.selfwatch.ui.charts.ValueStyle
 import app.selfwatch.ui.components.StatTile
 import app.selfwatch.ui.format.Fmt
 import app.selfwatch.ui.format.FmtLabels
@@ -118,7 +119,7 @@ class SleepDetailFragment : DetailFragment() {
         val withHr = days.filter { it.restingHr != null }
         val withHrv = days.filter { it.hrvMs != null }
         val layers = listOf<ChartLayer>(
-            BarLayer(SleepLayers.SLEEP, getString(R.string.sleep_time), ChartScreens.series(ctx, 1), Axis.LEFT, start, DAY_SEC, days.map { it.sleepMin ?: -1 }.toIntArray(), scale = 60, unit = getString(R.string.unit_hours)),
+            BarLayer(SleepLayers.SLEEP, getString(R.string.sleep_time), ChartScreens.series(ctx, 1), Axis.LEFT, start, DAY_SEC, days.map { it.sleepMin ?: -1 }.toIntArray(), scale = 60, unit = getString(R.string.unit_hours), style = ValueStyle.HOURS_MIN),
             LineLayer(SleepLayers.RESTING_HR, getString(R.string.series_resting_hr), ChartScreens.series(ctx, 0), Axis.RIGHT, withHr.map { ChartScreens.noon(it.day, zone) }.toLongArray(), withHr.map { it.restingHr ?: 0 }.toIntArray(), gapSec = 2 * DAY_SEC, unit = getString(R.string.unit_bpm)),
             LineLayer(SleepLayers.HRV, getString(R.string.body_hrv), ChartScreens.series(ctx, 2), Axis.HIDDEN, withHrv.map { ChartScreens.noon(it.day, zone) }.toLongArray(), withHrv.map { it.hrvMs ?: 0 }.toIntArray(), gapSec = 2 * DAY_SEC, unit = getString(R.string.unit_ms)),
         )

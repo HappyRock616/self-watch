@@ -60,8 +60,8 @@ import java.util.Locale
 import app.selfwatch.ui.R as UiR
 
 /**
- * Active time (card design standard): minutes moving today (moderate and vigorous minutes, each counted
- * once) with the last 7 days as bars and the daily share of the weekly active-minutes goal as the goal
+ * Active time (card design standard): intensity minutes today (moderate minutes count once, vigorous
+ * twice, as the weekly goal and the day summary count them) with the last 7 days as bars and the daily share of the weekly active-minutes goal as the goal
  * line. [TrendData.extras]: the daily share, then the 7 days (yyyymmdd, today last). Small form: the bars.
  */
 object ActiveTimeCard : TrendCard("active_time", CardTab.ACTIVITY, R.string.card_active_time, R.string.card_active_time_summary) {
@@ -81,7 +81,9 @@ object ActiveTimeCard : TrendCard("active_time", CardTab.ACTIVITY, R.string.card
         val minutes = env.db.activity.minutes(TimeRange(range.first.startSec(zone), range.last.plusDays(1).startSec(zone)))
         val byDay = IntensityMath.byDay(minutes, zone)
         val summary = env.db.summaries.days(range).mapNotNull { s -> s.activeMin?.let { s.day to it } }.toMap()
-        val perDay = days.map { d -> byDay[d]?.let { it.moderateMin + it.vigorousMin } ?: summary[d] }
+        // Intensity minutes (vigorous counts twice), like the weekly goal it is shared from and the day
+        // summary it falls back to.
+        val perDay = IntensityMath.perDay(days, byDay, summary)
         val today = perDay.last() ?: return TrendData(null, units = env.units)
         val avg = perDay.dropLast(1).filterNotNull().takeIf { it.isNotEmpty() }?.average()
         val share = ActivityGoals.dailyShare(ActivityGoals.activeMinWeek(env.db, env.day))

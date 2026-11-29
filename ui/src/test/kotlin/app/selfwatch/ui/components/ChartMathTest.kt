@@ -75,6 +75,17 @@ class ChartMathTest {
         assertEquals(1f, BarsMath.scaleMax(emptyList(), null), eps)
     }
 
+    /** One 60,000-step day among 8,000-step days: the scale fits the ordinary days, the goal still shows. */
+    @Test
+    fun aSingleOutlierDoesNotSetTheScale() {
+        val week = listOf(intArrayOf(7600, 8100, 60_000, 7900, 8000, 6500, 7200))
+        assertEquals(20_000f, BarsMath.scaleMax(week, null), 1f) // 1.25 × 8,100 → nice 20,000 (was 100,000)
+        assertEquals(20_000f, BarsMath.scaleMax(week, 10_000f), 1f)
+        // Too few bars, or a big day that is not 3× the next: the largest sets the scale as before.
+        assertEquals(25_000f, BarsMath.scaleMax(listOf(intArrayOf(8000, 21_000)), null), 1f)
+        assertEquals(25_000f, BarsMath.scaleMax(listOf(intArrayOf(8000, 8000, 8000, 9000, 21_000)), null), 1f)
+    }
+
     @Test
     fun valueToYMapsAndClamps() {
         assertEquals(100f, BarsMath.valueToY(0f, 2000f, 0f, 100f), eps)

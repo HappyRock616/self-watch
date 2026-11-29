@@ -591,15 +591,37 @@ internal object ChartMath {
      */
     fun barDomain(l: BarLayer): Pair<Double, Double>? {
         var lo = 0.0
-        var hi = 0.0
+        val ups = ArrayList<Double>()
         var any = false
         for (i in l.values.indices) if (l.hasValue(i)) {
             val v = l.values[i].toDouble() / l.scale
             lo = min(lo, v)
-            hi = max(hi, v)
+            if (v > 0) ups += v
             any = true
         }
-        return if (any) lo to hi else null
+        return if (any) lo to barTop(ups) else null
+    }
+
+    /** Bars needed before one can be treated as an outlier by [barTop]. */
+    const val OUTLIER_MIN_BARS: Int = 5
+
+    /** How many times the next largest bar a bar must be to stop setting the scale. */
+    const val OUTLIER_FACTOR: Double = 3.0
+
+    /** Headroom over the next largest bar when the largest is an outlier. */
+    const val OUTLIER_HEADROOM: Double = 1.25
+
+    /**
+     * Top of a bar scale for [values] (shown units): the largest, unless there are at least
+     * [OUTLIER_MIN_BARS] bars and the largest is more than [OUTLIER_FACTOR] times the next largest. Then
+     * [OUTLIER_HEADROOM] times the next largest, and the outlier is drawn cut off at the top. One
+     * 60,000-step day no longer flattens a month of 8,000-step bars. 0 when there are no positive values.
+     */
+    fun barTop(values: Collection<Double>): Double {
+        val ups = values.filter { it > 0 }.sortedDescending()
+        if (ups.isEmpty()) return 0.0
+        if (ups.size >= OUTLIER_MIN_BARS && ups[0] > OUTLIER_FACTOR * ups[1]) return ups[1] * OUTLIER_HEADROOM
+        return ups[0]
     }
 
     /** Display-unit min and max over the readings, the trend and the goal of [l], or null with no readings. */

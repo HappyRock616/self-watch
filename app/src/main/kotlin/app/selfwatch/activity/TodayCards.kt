@@ -106,7 +106,9 @@ class TodayLoader(private val db: SelfWatchDb, private val clock: Clock) {
         val start = day.startSec(zone)
         val end = day.plusDays(1).startSec(zone)
         val now = clock.nowSec()
-        val steps = IntArray(HOURS) { h -> if (start + h * HOUR_SEC <= now) 0 else -1 }
+        // 23, 24 or 25 hours: a daylight-saving day is shorter or longer, and its last hour must not be dropped.
+        val hours = ((end - start) / HOUR_SEC).toInt().coerceAtLeast(1)
+        val steps = IntArray(hours) { h -> if (start + h * HOUR_SEC <= now) 0 else -1 }
         // One device per minute (the one with the most steps), as the day summary does: two devices
         // logging the same walk must not count it twice.
         val best = HashMap<Long, Int>()
@@ -116,7 +118,7 @@ class TodayLoader(private val db: SelfWatchDb, private val clock: Clock) {
         }
         for ((minute, n) in best) {
             val h = ((minute * 60L - start) / HOUR_SEC).toInt()
-            if (h in 0 until HOURS) steps[h] = maxOf(steps[h], 0) + n
+            if (h in 0 until hours) steps[h] = maxOf(steps[h], 0) + n
         }
         val hr = db.metrics.series(MetricKind.HEART_RATE, TimeRange(start, end)).filter { it.value >= MIN_BPM }
         return TimelineInfo(start, steps, LongArray(hr.size) { hr[it].tSec }, IntArray(hr.size) { hr[it].value })
@@ -127,7 +129,6 @@ class TodayLoader(private val db: SelfWatchDb, private val clock: Clock) {
         const val CM_PER_M = 100L
         const val HALF = 5L
         const val TENTHS = 10L
-        const val HOURS = 24
         const val HOUR_SEC = 3_600L
         const val MIN_BPM = 25
     }

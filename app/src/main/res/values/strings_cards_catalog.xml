@@ -122,7 +122,7 @@
     <string name="activity_all_activities">All activities</string>
     <string name="workout_list_all">All</string>
     <string name="card_active_time">Active time</string>
-    <string name="card_active_time_summary">Minutes moving today</string>
+    <string name="card_active_time_summary">Active minutes today, vigorous count double</string>
     <string name="active_time_label">moving today</string>
     <string name="active_time_above">More than your recent days</string>
     <string name="active_time_below">A little less than your recent days</string>

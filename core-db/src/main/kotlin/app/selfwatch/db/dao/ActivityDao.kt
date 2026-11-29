@@ -32,7 +32,7 @@ import java.time.ZoneId
 /**
  * Activity totals for one local day.
  *
- * @property activeMin minutes with intensity moderate or vigorous (2 or 3).
+ * @property activeMin intensity minutes as the day summary counts them: moderate (2) counts 1, vigorous (3) counts 2.
  */
 public data class ActivityDayTotals(
     val day: Day,
@@ -122,7 +122,9 @@ public class ActivityDao internal constructor(private val db: SelfWatchDb) {
 
     /**
      * Totals per local day of [days] in [zone] (correct across daylight-saving changes). Days with no
-     * data are left out. All devices are summed unless [deviceId] is given.
+     * data are left out. Each minute counts once: when several devices logged it, the row with the most
+     * steps (as the day summary and the today timeline pick one device per minute). [deviceId] limits it
+     * to one device.
      */
     public suspend fun totalsByDay(days: DayRange, zone: ZoneId, deviceId: Long? = null): List<ActivityDayTotals> =
         db.read { d ->
@@ -131,9 +133,12 @@ public class ActivityDao internal constructor(private val db: SelfWatchDb) {
             val acc = java.util.TreeMap<Long, LongArray>()
             for (seg in offsetSegments(days, zone)) {
                 d.queryList(
-                    "SELECT (t_sec + ${seg.offsetSec}) / 86400 AS dn, SUM(steps), SUM(active_kcal_x10), SUM(distance_cm), " +
-                        "SUM(CASE WHEN intensity >= 2 THEN 1 ELSE 0 END), COUNT(*) FROM activity_minute " +
-                        "WHERE device_id IN ${inList(ids)} AND t_sec >= ? AND t_sec < ? GROUP BY dn",
+                    // SQLite takes the bare columns of a MAX() group from the row holding the maximum.
+                    "SELECT (t + ${seg.offsetSec}) / 86400 AS dn, SUM(s), SUM(k), SUM(cm), " +
+                        "SUM(CASE WHEN i >= 3 THEN 2 WHEN i = 2 THEN 1 ELSE 0 END), COUNT(*) FROM (" +
+                        "SELECT (t_sec / 60) * 60 AS t, MAX(steps) AS s, active_kcal_x10 AS k, distance_cm AS cm, intensity AS i " +
+                        "FROM activity_minute WHERE device_id IN ${inList(ids)} AND t_sec >= ? AND t_sec < ? " +
+                        "GROUP BY t_sec / 60) GROUP BY dn",
                     args(seg.startSec, seg.endSec),
                 ) { c ->
                     val a = acc.getOrPut(c.getLong(0)) { LongArray(5) }

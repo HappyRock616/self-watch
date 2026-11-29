@@ -142,7 +142,8 @@ class HealthDaoTest : DbTest() {
         db.activity.insert(listOf(minute(2, t23 + 5, 100)))
         val totals = db.activity.totalsByDay(DayRange(d23, d23.plusDays(4)), utc)
         assertEquals(3, totals.size)
-        assertEquals(ActivityDayTotals(d23, 1540, 14410, 144100, 30, 1441), totals[0])
+        // Device 2 logged the first minute too (100 steps against 1): that minute counts once, from device 2.
+        assertEquals(ActivityDayTotals(d23, 1539, 14400, 144000, 29, 1440), totals[0])
         assertEquals(1440L, totals[1].steps)
         assertEquals(1440L, db.activity.totalsByDay(DayRange(d23, d23), utc, deviceId = 1)[0].steps)
         assertEquals(emptyList<ActivityDayTotals>(), db.activity.totalsByDay(DayRange(d23, d23), utc, deviceId = 9))

@@ -87,7 +87,8 @@ class BodyCardsTest {
         val s = BodyLoader(db, clock).steps()
         assertEquals(500, s.steps)
         assertEquals(10_000, s.stepsGoal)
-        assertEquals(50, s.activeMin)
+        // Intensity minutes as the day summary counts them: 20 vigorous (×2) + 30 moderate.
+        assertEquals(70, s.activeMin)
         val o = Spo2Card.load(env(db)).spo2 ?: error("no spo2")
         assertEquals(97, o.lastPct)
         assertEquals(today, o.lastDay)

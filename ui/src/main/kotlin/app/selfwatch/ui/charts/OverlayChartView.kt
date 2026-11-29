@@ -488,7 +488,7 @@ class OverlayChartView @JvmOverloads constructor(
         if (hasData) rebuildPaths()
     }
 
-    /** Scales, axis labels and plot area: depend on data, visibility and size, not on the zoom window. */
+    /** Scales, axis labels and plot area: depend on data, visibility, size and (zoomed in) the window. */
     private fun rebuildLayout() {
         visibleCache = visibleLayers()
         val visible = visibleCache
@@ -606,6 +606,7 @@ class OverlayChartView @JvmOverloads constructor(
     private fun valueText(v: Double, decimals: Int, style: ValueStyle): String = when (style) {
         ValueStyle.NUMBER -> format.number(v, decimals)
         ValueStyle.MIN_SEC -> Fmt.minSec(v * SEC_PER_MIN)
+        ValueStyle.HOURS_MIN -> Fmt.duration(Math.round(v * SEC_PER_HOUR))
     }
 
     private fun buildStages(l: StageLayer) {
@@ -715,7 +716,9 @@ class OverlayChartView @JvmOverloads constructor(
             val x0 = ChartMath.timeToX(start, win, plot.left, plot.right)
             val x1 = ChartMath.timeToX(start + l.bucketSec, win, plot.left, plot.right)
             val g = min(gap, (x1 - x0) / 4f)
+            // Clamped to the plot: an outlier left out of the scale (ChartMath.barTop) is cut off at the top.
             val y = ChartMath.valueToY(v.toDouble() / l.scale, t.lo, t.hi, valueRect.top, valueRect.bottom)
+                .coerceIn(valueRect.top, valueRect.bottom)
             path.addRect(x0 + g, min(y, base), max(x0 + g + 1f, x1 - g), max(y, base), Path.Direction.CW)
         }
     }
@@ -793,12 +796,19 @@ class OverlayChartView @JvmOverloads constructor(
 
     /** Display-unit min and max over every point of [ls] (bars include zero), or null with no data. */
     private fun domainOf(ls: List<ChartLayer>): Pair<Double, Double>? {
+        // Zoomed in: each layer's range comes from what is inside the window, so a zoomed-in stretch is
+        // not flattened by values elsewhere; a layer with nothing in the window keeps its full range.
+        val zoomed = full.span > 0 && win.span in 1 until full.span
+        fun inWin(t: Long): Boolean = !zoomed || t in win.start..win.end
         var lo = Double.POSITIVE_INFINITY
         var hi = Double.NEGATIVE_INFINITY
         for (l in ls) when (l) {
             is LineLayer -> {
+                val n = min(l.points.size, l.values.size)
+                val windowed = zoomed && (0 until n).any { inWin(l.points[it]) }
                 var any = false
-                for (i in 0 until min(l.points.size, l.values.size)) {
+                for (i in 0 until n) {
+                    if (windowed && !inWin(l.points[i])) continue
                     val v = l.values[i].toDouble() / l.scale
                     lo = min(lo, v); hi = max(hi, v)
                     any = true
@@ -808,18 +818,34 @@ class OverlayChartView @JvmOverloads constructor(
                     l.axisTo?.let { hi = max(hi, it) }
                 }
             }
-            is BarLayer -> ChartMath.barDomain(l)?.let {
+            is BarLayer -> (windowedBars(l, zoomed)?.let { ChartMath.barDomain(it) } ?: ChartMath.barDomain(l))?.let {
                 lo = min(lo, it.first); hi = max(hi, it.second)
             }
             is DotTrendLayer -> ChartMath.dotTrendDomain(l)?.let {
                 lo = min(lo, it.first); hi = max(hi, it.second)
             }
-            is BandLayer -> for (i in 0 until min(l.points.size, min(l.low.size, l.high.size))) {
-                lo = min(lo, l.low[i].toDouble() / l.scale); hi = max(hi, l.high[i].toDouble() / l.scale)
+            is BandLayer -> {
+                val n = min(l.points.size, min(l.low.size, l.high.size))
+                val windowed = zoomed && (0 until n).any { inWin(l.points[it]) }
+                for (i in 0 until n) {
+                    if (windowed && !inWin(l.points[i])) continue
+                    lo = min(lo, l.low[i].toDouble() / l.scale); hi = max(hi, l.high[i].toDouble() / l.scale)
+                }
             }
             is StageLayer -> Unit
         }
         return if (lo <= hi) lo to hi else null
+    }
+
+    /** [l] keeping only the bars that overlap the zoom window, or null when not [zoomed] or none overlaps. */
+    private fun windowedBars(l: BarLayer, zoomed: Boolean): BarLayer? {
+        if (!zoomed || l.bucketSec <= 0) return null
+        val keep = IntArray(l.values.size) { i ->
+            val start = l.startSec + i * l.bucketSec
+            if (start < win.end && start + l.bucketSec > win.start) l.values[i] else BarLayer.NO_DATA
+        }
+        val kept = l.copy(values = keep)
+        return if (keep.indices.any { kept.hasValue(it) }) kept else null
     }
 
     private fun valueOf(l: ChartLayer, t: Long): LayerValue {
@@ -840,8 +866,13 @@ class OverlayChartView @JvmOverloads constructor(
                     LayerValue(l.id, l.label, l.color, null, none)
                 } else {
                     val v = l.values[i].toDouble() / l.scale
-                    val text = format.number(v, decimalsForScale(l.scale))
-                    LayerValue(l.id, l.label, l.color, v, withUnit(if (l.signed && v > 0) "+$text" else text, l.unit))
+                    if (l.style == ValueStyle.HOURS_MIN) {
+                        // "7h 48m" carries its own units.
+                        LayerValue(l.id, l.label, l.color, v, valueText(v, 0, l.style))
+                    } else {
+                        val text = valueText(v, decimalsForScale(l.scale), l.style)
+                        LayerValue(l.id, l.label, l.color, v, withUnit(if (l.signed && v > 0) "+$text" else text, l.unit))
+                    }
                 }
             }
             is DotTrendLayer -> {
@@ -903,6 +934,8 @@ class OverlayChartView @JvmOverloads constructor(
     private fun setWindow(w: Window) {
         if (w == win) return
         win = w
+        // Zoomed in, the value scales fit what is in the window (domainOf), so the layout is redone.
+        layoutDirty = true
         dirty = true
         a11y.invalidateRoot()
         invalidate()
@@ -1168,6 +1201,7 @@ class OverlayChartView @JvmOverloads constructor(
         const val DOT_RADIUS_DP: Float = 3f
         const val DAY_SEC: Long = 86_400L
         const val SEC_PER_MIN: Double = 60.0
+        const val SEC_PER_HOUR: Double = 3600.0
         const val A11Y_SLICES: Int = 12
         const val TABLE_ROWS: Int = 48
     }

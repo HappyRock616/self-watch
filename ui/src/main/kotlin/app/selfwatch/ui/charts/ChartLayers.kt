@@ -21,9 +21,10 @@ enum class Axis { LEFT, RIGHT, HIDDEN }
 /**
  * How a layer's shown value (`value / scale`) is written in the scrub bubble, TalkBack and axis labels.
  * [NUMBER] is a plain decimal. [MIN_SEC] reads the shown value as minutes and writes "m:ss" (pace): give
- * such a layer seconds as raw values and `scale = 60`, so the chart still draws minutes.
+ * such a layer seconds as raw values and `scale = 60`, so the chart still draws minutes. [HOURS_MIN] reads
+ * the shown value as hours and writes "7h 48m" (sleep): give minutes as raw values and `scale = 60`.
  */
-enum class ValueStyle { NUMBER, MIN_SEC }
+enum class ValueStyle { NUMBER, MIN_SEC, HOURS_MIN }
 
 /**
  * One layer of an [OverlayChartView]. The chart draws stages and bands first, then bars, then lines,
@@ -88,6 +89,7 @@ data class LineLayer(
  * unless [signed] is true: then negative bars hang below the zero line (e.g. a calorie deficit) and only
  * [NO_DATA] means "no data". [heightFraction] (0..1] keeps the bars in the bottom part of the plot so they
  * sit under the other layers (drawn lighter); it only applies to [Axis.HIDDEN] layers, which have their own scale.
+ * [style] sets how a bar's value is written when tapped ([ValueStyle.HOURS_MIN]: "7h 48m" for sleep).
  */
 data class BarLayer(
     override val id: String,
@@ -101,6 +103,7 @@ data class BarLayer(
     val unit: String = "",
     val signed: Boolean = false,
     val heightFraction: Float = 1f,
+    val style: ValueStyle = ValueStyle.NUMBER,
 ) : ChartLayer {
     /** True when bucket [i] holds a value that is drawn. */
     fun hasValue(i: Int): Boolean = i in values.indices && (if (signed) values[i] != NO_DATA else values[i] >= 0)
@@ -108,7 +111,8 @@ data class BarLayer(
     override fun equals(other: Any?): Boolean =
         other is BarLayer && other.id == id && other.label == label && other.color == color && other.axis == axis &&
             other.startSec == startSec && other.bucketSec == bucketSec && other.values.contentEquals(values) &&
-            other.scale == scale && other.unit == unit && other.signed == signed && other.heightFraction == heightFraction
+            other.scale == scale && other.unit == unit && other.signed == signed && other.heightFraction == heightFraction &&
+            other.style == style
 
     override fun hashCode(): Int = (id.hashCode() * 31 + startSec.hashCode()) * 31 + values.contentHashCode()
 

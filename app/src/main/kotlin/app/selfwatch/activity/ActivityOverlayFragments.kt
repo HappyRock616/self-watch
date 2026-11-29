@@ -234,7 +234,7 @@ class TrainingDetailFragment : ActivityOverlayFragment<TrainingOverlay>() {
             if (o.load.any { it > 0 }) {
                 out += BarLayer(
                     OverlayLayers.LOAD, ctx.getString(R.string.training_layer_load), series(ctx, 0), Axis.LEFT,
-                    start, DAY_SEC, o.load,
+                    start, DAY_SEC, o.load, unit = ctx.getString(R.string.unit_load),
                 )
             }
             if (present(o.intensityMin).isNotEmpty()) {

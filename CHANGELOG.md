@@ -9,7 +9,9 @@
 - Watch connection (always connected or sync only, and how often) is set only in Devices > Watch settings. Debug builds: Bluetooth capture is only in Watch settings too.
 - Logs moved from About to Data and backups. Export logs saves one zip with the app log and the network activity list, in your backup folder (or Download/Self Watch). New switch: Include logs with backups saves that zip next to every backup.
 - Steps counted twice: the watch keeps running totals since midnight, and Self Watch forgot its place in them on every reconnect, so the next file put the whole day so far into one minute (one day showed 22,830 steps for 9.2 km). The totals are now kept across reconnects and app restarts, and past days are repaired once after the update.
-- Charts: axis labels show their unit, stress is always drawn on Garmin's 0–100 scale, and distance and active minutes start at zero so a small change no longer fills the chart. The today timeline counts each minute from one device only.
+- Charts: axis labels show their unit, stress is always drawn on Garmin's 0–100 scale, and distance and active minutes start at zero so a small change no longer fills the chart. One very large day no longer flattens the other bars (it is drawn cut off at the top). Zoomed in, the scale fits what is on screen. The Effort axis on Training is labelled, and sleep bars read "7h 48m" instead of "7.8 h". On a daylight-saving day the hourly timeline keeps its 23rd or 25th hour.
+- Each minute counts once everywhere: when two devices logged the same minute, the today timeline and the daily totals take one of them, as the day summary does.
+- Active time uses the same intensity minutes as the weekly goal (vigorous minutes count double) on every card, instead of mixing two definitions.
 - Running and walking cadence is shown in steps a minute (it was half). Heart-rate trends leave out sensor glitches below 25 bpm instead of dropping the day's low. Body measurements round instead of cutting off the last digit.
 
 ## 0.0.5
