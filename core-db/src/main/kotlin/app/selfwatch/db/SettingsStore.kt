@@ -199,6 +199,12 @@ public object SettingKeys {
     public fun deviceFakeAuth(deviceId: Long): String = "devices.$deviceId.fake_auth"
 
     /**
+     * The watch's running step, distance and calorie totals from its last monitoring file
+     * (`MonitoringCarry.encode`), so a reconnect or an app restart does not count the day twice.
+     */
+    public fun deviceMonitorCarry(deviceId: Long): String = "devices.$deviceId.monitor_carry"
+
+    /**
      * When the watch last asked to sign in to Garmin while [deviceFakeAuth] was off (epoch seconds;
      * absent when it never did, or after a request was answered). Drives the hint on Watch settings.
      */

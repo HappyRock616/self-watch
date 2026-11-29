@@ -77,6 +77,31 @@ public class ActivityDao internal constructor(private val db: SelfWatchDb) {
         }
     }
 
+    /**
+     * Sets the steps, active kcal and distance of each of [minutes] (matched by device and minute) in one
+     * transaction, keeping intensity, activity type and import tag; minutes not stored are skipped.
+     * Returns how many rows changed.
+     */
+    public suspend fun setCounts(minutes: List<ActivityMinute>): Int {
+        if (minutes.isEmpty()) return 0
+        return db.write(setOf(Table.ACTIVITY)) { d ->
+            var n = 0
+            d.withStatement(
+                "UPDATE activity_minute SET steps = ?, active_kcal_x10 = ?, distance_cm = ? WHERE device_id = ? AND t_sec = ?",
+            ) { up ->
+                for (m in minutes) {
+                    up.bindLong(1, m.steps.toLong())
+                    up.bindLong(2, m.activeKcalX10.toLong())
+                    up.bindLong(3, m.distanceCm.toLong())
+                    up.bindLong(4, m.deviceId)
+                    up.bindLong(5, m.tSec)
+                    n += up.executeUpdateDelete()
+                }
+            }
+            n
+        }
+    }
+
     /** From the first stored minute to one minute after the last, or null when none is stored. */
     public suspend fun span(): TimeRange? = db.read { d ->
         d.queryOne("SELECT MIN(t_sec), MAX(t_sec) FROM activity_minute", null) { c ->

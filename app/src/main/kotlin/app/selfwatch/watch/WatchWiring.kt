@@ -223,18 +223,34 @@ class GarminDriverFactory(
             features[deviceId]?.appSettings?.request(appUuid) ?: Outcome.Fail(SwError.NotConnected(deviceId))
     }
 
+    /**
+     * Each watch's running step totals as saved text, handed from one driver (one per connection) to the
+     * next. Without it every reconnect started from zero and its first file counted the day twice.
+     */
+    private val carries = ConcurrentHashMap<Long, String>()
+    private val carriesLoaded = ConcurrentHashMap.newKeySet<Long>()
+
     private fun garmin(info: DeviceInfo): GarminDriver {
         val firstKey = WatchSettings.firstConnectKey(info.address)
         // One GarminFeatures per driver, kept so the service can reach apps.refresh / appSettings.request.
         val f = GarminFeatures(SystemClock)
         features[info.id] = f
+        val carryKey = SettingKeys.deviceMonitorCarry(info.id)
+        val decoders = FitModuleDecoders(zone(), savedCarry = { carries[info.id] }) { text ->
+            carries[info.id] = text
+            scope.launch { settings.set(carryKey, text) }
+        }
         val driver = GarminDriver(
             deviceId = info.id,
             config = GarminConfig(),
             models = models(),
-            decoders = FitModuleDecoders(zone()),
+            decoders = decoders,
             handlers = f.handlers,
-            connectConfig = { configFor(firstKey, info.id) },
+            connectConfig = {
+                // Before this process's first sync: the totals saved by the last one (app restarts too).
+                if (carriesLoaded.add(info.id)) settings.get(carryKey)?.let { carries.putIfAbsent(info.id, it) }
+                configFor(firstKey, info.id)
+            },
         )
         scope.launch {
             driver.state.first { it is ConnectionState.Ready }

@@ -197,7 +197,7 @@ class HeartCardLoader(private val db: SelfWatchDb, private val clock: Clock) {
         val today = clock.today()
         val range = DayRange(today.plusDays(1 - HeartCardMath.TREND_DAYS), today)
         val resting = BodyTrendLoader(db, clock).restingByDay(range)
-        val stats = db.metrics.dailyStats(MetricKind.HEART_RATE, range, clock.zone()).associateBy { it.day }
+        val stats = db.metrics.dailyStats(MetricKind.HEART_RATE, range, clock.zone(), minValue = HeartCardMath.MIN_BPM).associateBy { it.day }
         val days = range.days()
         return HeartTrendInfo(
             days,

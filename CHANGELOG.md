@@ -8,6 +8,9 @@
 - Menus cleaned up, each setting in one place. Me holds what is about you: Goals, Profile, Preferences (units, food tracking, theme), the Privacy center (with Network activity and Permissions), Data and backups (with Health Connect), Food data and About. The duplicate rows (Network activity, Permissions, Health Connect, Appearance) are gone.
 - Watch connection (always connected or sync only, and how often) is set only in Devices > Watch settings. Debug builds: Bluetooth capture is only in Watch settings too.
 - Logs moved from About to Data and backups. Export logs saves one zip with the app log and the network activity list, in your backup folder (or Download/Self Watch). New switch: Include logs with backups saves that zip next to every backup.
+- Steps counted twice: the watch keeps running totals since midnight, and Self Watch forgot its place in them on every reconnect, so the next file put the whole day so far into one minute (one day showed 22,830 steps for 9.2 km). The totals are now kept across reconnects and app restarts, and past days are repaired once after the update.
+- Charts: axis labels show their unit, stress is always drawn on Garmin's 0–100 scale, and distance and active minutes start at zero so a small change no longer fills the chart. The today timeline counts each minute from one device only.
+- Running and walking cadence is shown in steps a minute (it was half). Heart-rate trends leave out sensor glitches below 25 bpm instead of dropping the day's low. Body measurements round instead of cutting off the last digit.
 
 ## 0.0.5
 

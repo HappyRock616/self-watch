@@ -107,9 +107,16 @@ class TodayLoader(private val db: SelfWatchDb, private val clock: Clock) {
         val end = day.plusDays(1).startSec(zone)
         val now = clock.nowSec()
         val steps = IntArray(HOURS) { h -> if (start + h * HOUR_SEC <= now) 0 else -1 }
+        // One device per minute (the one with the most steps), as the day summary does: two devices
+        // logging the same walk must not count it twice.
+        val best = HashMap<Long, Int>()
         for (m in db.activity.minutes(TimeRange(start, end))) {
-            val h = ((m.tSec - start) / HOUR_SEC).toInt()
-            if (h in 0 until HOURS) steps[h] = maxOf(steps[h], 0) + m.steps
+            val key = Math.floorDiv(m.tSec, 60L)
+            if (m.steps > (best[key] ?: -1)) best[key] = m.steps
+        }
+        for ((minute, n) in best) {
+            val h = ((minute * 60L - start) / HOUR_SEC).toInt()
+            if (h in 0 until HOURS) steps[h] = maxOf(steps[h], 0) + n
         }
         val hr = db.metrics.series(MetricKind.HEART_RATE, TimeRange(start, end)).filter { it.value >= MIN_BPM }
         return TimelineInfo(start, steps, LongArray(hr.size) { hr[it].tSec }, IntArray(hr.size) { hr[it].value })

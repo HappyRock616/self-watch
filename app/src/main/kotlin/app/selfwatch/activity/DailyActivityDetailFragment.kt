@@ -111,7 +111,7 @@ class DailyActivityDetailFragment : ActivityOverlayFragment<DailyActivityOverlay
             val start = o.firstDay.startSec(zone)
             fun noon(i: Int): Long = o.firstDay.plusDays(i).startSec(zone) + NOON_SEC
             if (present(o.steps).isNotEmpty()) {
-                out += BarLayer(OverlayLayers.STEPS, ctx.getString(R.string.daily_activity_steps), series(ctx, 0), Axis.LEFT, start, DAY_SEC, o.steps)
+                out += BarLayer(OverlayLayers.STEPS, ctx.getString(R.string.daily_activity_steps), series(ctx, 0), Axis.LEFT, start, DAY_SEC, o.steps, unit = ctx.getString(R.string.steps_label))
             }
             val dist = present(o.distanceM)
             if (dist.isNotEmpty()) {
@@ -121,7 +121,7 @@ class DailyActivityDetailFragment : ActivityOverlayFragment<DailyActivityOverlay
                 out += LineLayer(
                     OverlayLayers.DISTANCE, ctx.getString(R.string.daily_activity_distance), series(ctx, 1), Axis.HIDDEN,
                     LongArray(dist.size) { noon(dist[it]) }, v, scale = 100, gapSec = 2 * DAY_SEC,
-                    unit = ctx.getString(if (metric) R.string.goal_unit_km else R.string.goal_unit_mi),
+                    unit = ctx.getString(if (metric) R.string.goal_unit_km else R.string.goal_unit_mi), axisFrom = 0.0,
                 )
             }
             if (present(o.activeKcal).isNotEmpty()) {
@@ -135,7 +135,7 @@ class DailyActivityDetailFragment : ActivityOverlayFragment<DailyActivityOverlay
                 out += LineLayer(
                     OverlayLayers.ACTIVE_MIN, ctx.getString(R.string.daily_activity_minutes), series(ctx, 3), Axis.HIDDEN,
                     LongArray(min.size) { noon(min[it]) }, IntArray(min.size) { o.activeMin[min[it]] }, gapSec = 2 * DAY_SEC,
-                    unit = ctx.getString(R.string.unit_min),
+                    unit = ctx.getString(R.string.unit_min), axisFrom = 0.0,
                 )
             }
             return out

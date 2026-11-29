@@ -78,7 +78,7 @@ open class BodyMeasureCard(
 
     override suspend fun load(env: CardEnv): TrendData = bodySeries(env, kind)
 
-    override fun format(ctx: Context, value: Double, units: Units): String = BodyUnits.number(kind, (value * 100).toInt(), units)
+    override fun format(ctx: Context, value: Double, units: Units): String = BodyUnits.number(kind, Math.round(value * 100).toInt(), units)
 
     override fun unit(ctx: Context, units: Units): String = BodyUnits.unit(kind, units)
 
@@ -126,7 +126,7 @@ object LeanMassCard : TrendCard("lean_mass", CardTab.BODY, R.string.card_lean_ma
     /** Lean mass in kg from a weight (kg ×100) and a body fat share (% ×100). */
     fun leanKg(weightKgX100: Int, fatPctX100: Int): Double = weightKgX100 / 100.0 * (1 - fatPctX100 / 10_000.0)
 
-    override fun format(ctx: Context, value: Double, units: Units): String = BodyUnits.number(BodyKind.WEIGHT, (value * 100).toInt(), units)
+    override fun format(ctx: Context, value: Double, units: Units): String = BodyUnits.number(BodyKind.WEIGHT, Math.round(value * 100).toInt(), units)
 
     override fun unit(ctx: Context, units: Units): String = BodyUnits.unit(BodyKind.WEIGHT, units)
 

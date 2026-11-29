@@ -105,7 +105,7 @@ object TodayTimelineCard : Card<TodayTimelineCard.Data>("today_timeline", CardTa
             val layers = ArrayList<ChartLayer>()
             layers += BarLayer(
                 TimelineLayers.STEPS, ctx.getString(R.string.tt_layer_steps), palette.series(1), Axis.RIGHT,
-                t.dayStartSec, HOUR_SEC, t.stepsPerHour,
+                t.dayStartSec, HOUR_SEC, t.stepsPerHour, unit = ctx.getString(R.string.steps_label),
             )
             if (t.hrT.isNotEmpty()) {
                 layers += LineLayer(

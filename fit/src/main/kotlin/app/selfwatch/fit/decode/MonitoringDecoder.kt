@@ -36,6 +36,25 @@ class MonitoringCarry {
     internal val counters: HashMap<Int, Counter> = HashMap()
 
     internal fun snapshot(): HashMap<Int, Counter> = HashMap(counters.mapValues { it.value.copy() })
+
+    /**
+     * The counters as text (`type:day:steps:distCm:kcal` joined by `;`), so they survive a reconnect or
+     * an app restart. A fresh carry turns a file's first message into "everything since midnight", which
+     * counts the day twice when the file starts in the middle of a day (field data, 2026-11-26/27).
+     */
+    fun encode(): String = counters.entries.sortedBy { it.key }
+        .joinToString(";") { (t, c) -> "$t:${c.day}:${c.steps}:${c.distCm}:${c.kcal}" }
+
+    /** Replaces the counters with those in [text] from [encode]; malformed parts are skipped. */
+    fun restore(text: String?) {
+        counters.clear()
+        if (text.isNullOrBlank()) return
+        for (part in text.split(';')) {
+            val f = part.split(':').mapNotNull { it.toLongOrNull() }
+            if (f.size != 5 || f.drop(2).any { it < 0 }) continue
+            counters[f[0].toInt()] = Counter(f[1], f[2], f[3], f[4])
+        }
+    }
 }
 
 /**

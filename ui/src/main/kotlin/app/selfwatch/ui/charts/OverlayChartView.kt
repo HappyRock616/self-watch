@@ -586,7 +586,20 @@ class OverlayChartView @JvmOverloads constructor(
         if (t == null) return emptyArray()
         val d = t.decimals
         val minSec = ls.isNotEmpty() && ls.all { it is DotTrendLayer && it.style == ValueStyle.MIN_SEC }
-        return t.values().map { if (minSec) Fmt.minSec(it * SEC_PER_MIN) else format.number(it, d) }.toTypedArray()
+        val labels = t.values().map { if (minSec) Fmt.minSec(it * SEC_PER_MIN) else format.number(it, d) }.toTypedArray()
+        // The unit on the top label ("120 bpm"), when every layer on this axis shares one: two-axis charts
+        // otherwise show bare numbers on each side.
+        val unit = ls.map { unitOf(it) }.distinct().singleOrNull()
+        if (!minSec && !unit.isNullOrBlank() && labels.isNotEmpty()) labels[labels.lastIndex] = "${labels.last()} $unit"
+        return labels
+    }
+
+    private fun unitOf(l: ChartLayer): String = when (l) {
+        is LineLayer -> l.unit
+        is BarLayer -> l.unit
+        is DotTrendLayer -> l.unit
+        is BandLayer -> l.unit
+        is StageLayer -> ""
     }
 
     /** [v] (a shown value, `raw / scale`) as text in [style], with [decimals] for plain numbers. */
@@ -783,9 +796,17 @@ class OverlayChartView @JvmOverloads constructor(
         var lo = Double.POSITIVE_INFINITY
         var hi = Double.NEGATIVE_INFINITY
         for (l in ls) when (l) {
-            is LineLayer -> for (i in 0 until min(l.points.size, l.values.size)) {
-                val v = l.values[i].toDouble() / l.scale
-                lo = min(lo, v); hi = max(hi, v)
+            is LineLayer -> {
+                var any = false
+                for (i in 0 until min(l.points.size, l.values.size)) {
+                    val v = l.values[i].toDouble() / l.scale
+                    lo = min(lo, v); hi = max(hi, v)
+                    any = true
+                }
+                if (any) {
+                    l.axisFrom?.let { lo = min(lo, it) }
+                    l.axisTo?.let { hi = max(hi, it) }
+                }
             }
             is BarLayer -> ChartMath.barDomain(l)?.let {
                 lo = min(lo, it.first); hi = max(hi, it.second)

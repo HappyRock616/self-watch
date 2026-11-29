@@ -110,7 +110,7 @@ class HeartDetailFragment : DetailFragment() {
             layers += LineLayer("hrv", getString(R.string.body_hrv), ChartScreens.series(ctx, 1), Axis.RIGHT, pts(withHrv), withHrv.map { it.hrvMs ?: 0 }.toIntArray(), gapSec = 2 * DAY_SEC, unit = getString(R.string.unit_ms))
         }
         if (withStress.isNotEmpty()) {
-            layers += LineLayer("stress", getString(R.string.heart_stress_series), ChartScreens.series(ctx, 3), Axis.HIDDEN, pts(withStress), withStress.map { it.stress ?: 0 }.toIntArray(), gapSec = 2 * DAY_SEC)
+            layers += LineLayer("stress", getString(R.string.heart_stress_series), ChartScreens.series(ctx, 3), Axis.HIDDEN, pts(withStress), withStress.map { it.stress ?: 0 }.toIntArray(), gapSec = 2 * DAY_SEC, axisFrom = 0.0, axisTo = 100.0)
         }
         card.bind(days.first().day.startSec(zone), days.last().day.plusDays(1).startSec(zone), layers, "heart_period", setOf("stress"), hasData = true)
         ChartScreens.set(tiles[0], withRest.takeIf { it.isNotEmpty() }?.map { it.restingHr ?: 0 }?.average()?.toInt()?.toString(), bpm)
@@ -156,7 +156,7 @@ object HeartChart {
             layers += LineLayer("hr", ctx.getString(R.string.series_hr), ChartScreens.series(ctx, 0), Axis.LEFT, s.hr.t, s.hr.v, unit = ctx.getString(R.string.unit_bpm))
         }
         if (s.stress.size > 0) {
-            layers += LineLayer("stress", ctx.getString(R.string.heart_stress_series), ChartScreens.series(ctx, 1), Axis.RIGHT, s.stress.t, s.stress.v, gapSec = GAP_SEC)
+            layers += LineLayer("stress", ctx.getString(R.string.heart_stress_series), ChartScreens.series(ctx, 1), Axis.RIGHT, s.stress.t, s.stress.v, gapSec = GAP_SEC, axisFrom = 0.0, axisTo = 100.0)
         }
         if (s.hrv.size > 0) {
             layers += LineLayer("hrv", ctx.getString(R.string.body_hrv), ChartScreens.series(ctx, 2), Axis.HIDDEN, s.hrv.t, s.hrv.v, gapSec = GAP_SEC, unit = ctx.getString(R.string.unit_ms))

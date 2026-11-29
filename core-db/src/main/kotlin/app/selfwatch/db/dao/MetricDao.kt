@@ -69,8 +69,17 @@ public class MetricDao internal constructor(private val db: SelfWatchDb) {
         }
     }
 
-    /** Daily minimum, maximum and average of [kind] for each local day of [days] in [zone] that has data. */
-    public suspend fun dailyStats(kind: MetricKind, days: DayRange, zone: ZoneId, deviceId: Long? = null): List<MetricDayStats> =
+    /**
+     * Daily minimum, maximum and average of [kind] for each local day of [days] in [zone] that has data.
+     * Values below [minValue] (sensor glitches, e.g. a 3 bpm heart-rate reading) are left out of all three.
+     */
+    public suspend fun dailyStats(
+        kind: MetricKind,
+        days: DayRange,
+        zone: ZoneId,
+        deviceId: Long? = null,
+        minValue: Int = Int.MIN_VALUE,
+    ): List<MetricDayStats> =
         db.read { d ->
             val ids = deviceId?.let { listOf(it) } ?: d.deviceIdsIn("metric", kind.code)
             if (ids.isEmpty()) return@read emptyList()
@@ -79,8 +88,8 @@ public class MetricDao internal constructor(private val db: SelfWatchDb) {
             for (seg in offsetSegments(days, zone)) {
                 d.queryList(
                     "SELECT (t_sec + ${seg.offsetSec}) / 86400 AS dn, MIN(value), MAX(value), SUM(value), COUNT(*) FROM metric " +
-                        "WHERE kind = ${kind.code} AND device_id IN ${inList(ids)} AND t_sec >= ? AND t_sec < ? GROUP BY dn",
-                    args(seg.startSec, seg.endSec),
+                        "WHERE kind = ${kind.code} AND device_id IN ${inList(ids)} AND t_sec >= ? AND t_sec < ? AND value >= ? GROUP BY dn",
+                    args(seg.startSec, seg.endSec, minValue.toLong()),
                 ) { c ->
                     val dn = c.getLong(0)
                     val a = acc[dn]

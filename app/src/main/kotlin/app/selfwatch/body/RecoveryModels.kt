@@ -346,7 +346,7 @@ class HeartViewModel(db: SelfWatchDb, clock: Clock) :
         if (range == PeriodRange.SINGLE) return loadDay(db, day, zone, canGoNext)
         val today = clock.today()
         val days = DayRange(today.plusDays(1 - range.days), today)
-        val hr = db.metrics.dailyStats(MetricKind.HEART_RATE, days, zone).associateBy { it.day }
+        val hr = db.metrics.dailyStats(MetricKind.HEART_RATE, days, zone, minValue = HeartCardMath.MIN_BPM).associateBy { it.day }
         val stress = db.metrics.dailyStats(MetricKind.STRESS, days, zone).associateBy { it.day }
         val sums = db.summaries.days(days).associateBy { it.day }
         val list = days.days().map { d ->

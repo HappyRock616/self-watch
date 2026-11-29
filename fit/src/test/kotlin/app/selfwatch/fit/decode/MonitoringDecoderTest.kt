@@ -178,6 +178,34 @@ class MonitoringDecoderTest {
         assertEquals(1000, decode(second, ZoneOffset.UTC).activity.single().steps)
     }
 
+    /**
+     * Field data 2026-11-27: a reconnect started a fresh carry, and the next file's first message (11,564
+     * steps since midnight) landed in one minute on top of the 11,222 already stored. A carry saved as text
+     * and restored into a new instance (new driver or app restart) keeps counting from where it was.
+     */
+    @Test
+    fun carrySavedAsTextSurvivesAReconnect() {
+        val first = fit { counters(); c(t0 + 3600, 11_222, 6, kcal = 756, distCm = 900_000); c(t0 + 3660, 40, 8) }
+        val second = fit { counters(); c(t0 + 7200, 11_564, 6, kcal = 945, distCm = 920_730) }
+        val before = MonitoringCarry()
+        decode(first, ZoneOffset.UTC, before)
+        val restored = MonitoringCarry().apply { restore(before.encode()) }
+        val m = decode(second, ZoneOffset.UTC, restored).activity.single()
+        assertEquals(342, m.steps)
+        assertEquals(1890, m.activeKcalX10)
+        assertEquals(20_730, m.distanceCm)
+        assertEquals(before.encode(), MonitoringCarry().apply { restore(before.encode()) }.encode())
+    }
+
+    @Test
+    fun malformedSavedCarryIsIgnoredPartByPart() {
+        val carry = MonitoringCarry()
+        carry.restore("6:1:2:3:4;junk;7:1:x:3:4;8:1:-5:0:0")
+        assertEquals("6:1:2:3:4", carry.encode())
+        carry.restore(null)
+        assertEquals("", carry.encode())
+    }
+
     @Test
     fun carryIsNotUpdatedOnFailure() {
         val carry = MonitoringCarry()

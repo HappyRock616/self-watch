@@ -56,6 +56,8 @@ sealed interface ChartLayer {
  * order, [values] the raw readings; the shown value is `value / scale` (HRV stored ×1 has scale 1,
  * breathing stored ×10 has scale 10). The line breaks where two samples are more than [gapSec] apart.
  * [unit] is appended in the scrub bubble ("bpm"). [smooth] draws curves instead of straight segments.
+ * [axisFrom] and [axisTo] (shown units) are values the scale always reaches, whatever the data: 0 for
+ * counts (distance, minutes) so a small change does not fill the chart, 0 and 100 for Garmin's stress.
  */
 data class LineLayer(
     override val id: String,
@@ -68,11 +70,14 @@ data class LineLayer(
     val smooth: Boolean = false,
     val gapSec: Long = 600,
     val unit: String = "",
+    val axisFrom: Double? = null,
+    val axisTo: Double? = null,
 ) : ChartLayer {
     override fun equals(other: Any?): Boolean =
         other is LineLayer && other.id == id && other.label == label && other.color == color && other.axis == axis &&
             other.points.contentEquals(points) && other.values.contentEquals(values) && other.scale == scale &&
-            other.smooth == smooth && other.gapSec == gapSec && other.unit == unit
+            other.smooth == smooth && other.gapSec == gapSec && other.unit == unit &&
+            other.axisFrom == axisFrom && other.axisTo == axisTo
 
     override fun hashCode(): Int = (id.hashCode() * 31 + points.contentHashCode()) * 31 + values.contentHashCode()
 }

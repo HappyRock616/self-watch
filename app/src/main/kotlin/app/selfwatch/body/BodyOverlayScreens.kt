@@ -353,7 +353,7 @@ class BodyCompChart(private val card: SwCard, private val chart: OverlayChartVie
         if (s.entries.isEmpty()) return
         val zone = ZoneId.systemDefault()
         val entries = s.entries.sortedBy { it.tSec }
-        val toDisplay = { x100: Int -> (BodyUnits.toDisplay(kind, x100, s.units) * DISPLAY_SCALE).toInt() }
+        val toDisplay = { x100: Int -> Math.round(BodyUnits.toDisplay(kind, x100, s.units) * DISPLAY_SCALE).toInt() }
         val trend = WeightMath.trend(LongArray(entries.size) { entries[it].tSec }, IntArray(entries.size) { entries[it].valueX100 })
         val layers = ArrayList<ChartLayer>()
         layers += DotTrendLayer(

@@ -291,7 +291,12 @@ private class DashboardCard(parent: LinearLayout) {
             } else {
                 Triple(IntArray(raw.size) { (raw[it] / M_PER_FOOT).roundToInt() }, 1, ctx.getString(UiR.string.sw_unit_ft))
             }
-            SportMetric.CADENCE -> Triple(raw, 1, ctx.getString(if (pace) R.string.unit_spm else R.string.unit_rpm))
+            // FIT record cadence on foot is strides (one leg) a minute; steps a minute are twice that.
+            SportMetric.CADENCE -> if (pace) {
+                Triple(IntArray(raw.size) { raw[it] * 2 }, 1, ctx.getString(R.string.unit_spm))
+            } else {
+                Triple(raw, 1, ctx.getString(R.string.unit_rpm))
+            }
             SportMetric.VO2_MAX -> Triple(raw, 10, ctx.getString(R.string.unit_vo2_max))
         }
     }

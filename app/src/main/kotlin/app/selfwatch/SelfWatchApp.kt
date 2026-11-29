@@ -10,6 +10,7 @@ package app.selfwatch
 import android.app.Application
 import android.content.Context
 import app.selfwatch.activity.ActiveGoalMigration
+import app.selfwatch.activity.StepCounterRepair
 import app.selfwatch.data.KeystorePassphraseStore
 import app.selfwatch.db.SettingKeys
 import app.selfwatch.interop.jobs.AutoJobs
@@ -111,6 +112,7 @@ object AppStartup {
             val g = graph()
             watchAppearance(g, scope)
             migrateGoals(g, scope)
+            repairStepsOnce(g, scope)
             applyZonesOnce(g, scope)
             wireAutoJobs(ctx.applicationContext, g, scope)
         }
@@ -149,6 +151,25 @@ object AppStartup {
                 throw e
             } catch (e: RuntimeException) {
                 SwLog.e(TAG, "goal migration failed", e)
+            }
+        }
+    }
+
+    /** Once: days counted twice before 0.0.6 ([StepCounterRepair]) get their real counts and summaries. */
+    private fun repairStepsOnce(g: AppGraph, scope: CoroutineScope) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val days = StepCounterRepair.run(g.db, java.time.ZoneId.systemDefault())
+                    if (days.isNotEmpty()) {
+                        SummaryBuilder(g.db, SystemClock).refresh(days)
+                        SwLog.i(TAG, "step totals counted twice repaired on ${days.size} day(s)")
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RuntimeException) {
+                SwLog.e(TAG, "step repair failed", e)
             }
         }
     }
