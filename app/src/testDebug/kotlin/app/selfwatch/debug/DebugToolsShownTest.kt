@@ -35,12 +35,15 @@ class DebugToolsShownTest {
         assertTrue(DebugTools.ENABLED)
         val s = DebugUiProbe.screens(app)
         assertTrue(s.getValue("Body").containsAll(listOf("Load demo data", "Clear demo data")))
-        assertTrue(s.getValue("Devices").containsAll(listOf("Debug", "Bluetooth capture", "Export logs and capture")))
-        // One zip export; the old separate capture share button is hidden.
-        assertFalse(s.getValue("Devices").contains("Share Bluetooth capture"))
+        // Each setting in one place: Bluetooth capture only in Watch settings (no Devices Debug card, no
+        // Preferences Advanced card); Export logs lives in Data and backups.
+        assertFalse(s.getValue("Devices").any { it == "Debug" || it == "Bluetooth capture" || it == "Export logs and capture" })
         assertTrue(s.getValue("Watch settings").contains("Bluetooth capture"))
         assertTrue(s.getValue("Watch app settings").contains("Show raw keys"))
-        assertTrue(s.getValue("Settings").containsAll(listOf("Advanced", "Bluetooth capture")))
+        assertFalse(s.getValue("Settings").any { it == "Advanced" || it == "Bluetooth capture" })
+        // Watch connection is set in Watch settings, not in Preferences.
+        assertTrue(s.getValue("Watch settings").contains("Connection mode"))
+        assertFalse(s.getValue("Settings").contains("Always connected"))
         // The Garmin sign-in answer is a normal per-watch setting, off by default.
         assertTrue(s.getValue("Watch settings").contains(DebugUiProbe.FAKE_AUTH_TITLE))
         assertFalse(s.getValue(DebugUiProbe.WATCH_SETTINGS_ON).contains(DebugUiProbe.FAKE_AUTH_TITLE))

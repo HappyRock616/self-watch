@@ -60,17 +60,14 @@
                     app:swSubtitle="@string/me_profile_sub"
                     app:swTitle="@string/me_profile" />
 
+                <!-- Network activity and Permissions live in the Privacy center (the card above);
+                     watch connection settings live in Devices > Watch settings. -->
                 <app.selfwatch.ui.components.ListRow
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:id="@+id/row_network"
-                    app:swTitle="@string/me_network" />
-
-                <app.selfwatch.ui.components.ListRow
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:id="@+id/row_permissions"
-                    app:swTitle="@string/me_permissions" />
+                    android:id="@+id/row_settings"
+                    app:swSubtitle="@string/me_preferences_sub"
+                    app:swTitle="@string/me_preferences" />
 
                 <app.selfwatch.ui.components.ListRow
                     android:layout_width="match_parent"
@@ -82,26 +79,8 @@
                 <app.selfwatch.ui.components.ListRow
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:id="@+id/row_health_connect"
-                    app:swTitle="@string/me_health_connect" />
-
-                <app.selfwatch.ui.components.ListRow
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
                     android:id="@+id/row_food_data"
                     app:swTitle="@string/me_food_data" />
-
-                <app.selfwatch.ui.components.ListRow
-                    android:id="@+id/row_appearance"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:swTitle="@string/me_appearance" />
-
-                <app.selfwatch.ui.components.ListRow
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:id="@+id/row_settings"
-                    app:swTitle="@string/me_settings" />
 
                 <app.selfwatch.ui.components.ListRow
                     android:layout_width="match_parent"

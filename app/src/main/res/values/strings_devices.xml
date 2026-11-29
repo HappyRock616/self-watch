@@ -121,9 +121,20 @@
 
     <!-- Weather -->
     <string name="devices_weather_master">Send weather to the watch</string>
-    <string name="devices_weather_note">Needs a weather app that sends forecasts to other apps, such as Breezy Weather (Settings → Widgets → Send Gadgetbridge data → Self Watch).</string>
+    <string name="devices_weather_note">Weather comes from a weather app on this phone that fetches it and passes it to Self Watch. Self Watch never goes online for weather.</string>
     <string name="devices_weather_last">Last forecast %1$s</string>
     <string name="devices_weather_none">No forecast received yet</string>
+    <string name="devices_weather_none_installed">No forecast received yet. %1$s is installed: follow its steps below so it sends forecasts to Self Watch.</string>
+    <string name="weather_apps_title">Weather apps that work with Self Watch</string>
+    <string name="weather_app_installed">Installed</string>
+    <string name="weather_app_not_installed">Not installed</string>
+    <string name="weather_app_open">Open %1$s</string>
+    <string name="weather_app_breezy">Breezy Weather</string>
+    <string name="weather_app_breezy_steps">In Breezy Weather: Settings → External modules → Send Gadgetbridge data, then tick Self Watch.</string>
+    <string name="weather_app_quickweather">QuickWeather</string>
+    <string name="weather_app_quickweather_steps">In QuickWeather: Settings → turn on the Gadgetbridge extension. Needs a free OpenWeatherMap key.</string>
+    <string name="weather_app_twfg">Tiny Weather Forecast Germany</string>
+    <string name="weather_app_twfg_steps">In Tiny Weather Forecast Germany: Settings → Gadgetbridge support → turn it on, and set the package name to %1$s. Works outside Germany too.</string>
 
     <!-- Alarms -->
     <string name="devices_alarms_unsupported">Alarms aren\'t supported by this watch.</string>

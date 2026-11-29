@@ -125,6 +125,8 @@ object AppStartup {
     private fun wireAutoJobs(ctx: Context, g: AppGraph, scope: CoroutineScope) {
         val store = KeystorePassphraseStore(ctx)
         AutoJobs.passphrase = { store.load() }
+        // "Include logs with backups": one logs zip next to each automatic backup (manual backups do it in Data).
+        AutoJobs.afterBackup = { c -> app.selfwatch.log.LogExport.saveWithBackups(c, app.selfwatch.debug.DebugTools.ENABLED) }
         scope.launch {
             combine(
                 g.settings.observe(SettingKeys.BACKUP_AUTO),

@@ -16,7 +16,9 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import app.selfwatch.R
+import app.selfwatch.debug.DebugTools
 import app.selfwatch.food.FoodViews
+import app.selfwatch.log.LogExport
 import app.selfwatch.graph
 import app.selfwatch.interop.backup.BackupCrypto
 import app.selfwatch.interop.backup.BackupManifest
@@ -111,6 +113,17 @@ class DataActivity : MeScreenActivity() {
         MeViews.add(backup.content, FoodViews.outlinedButton(this, getString(R.string.data_restore)) { openBackup.launch(arrayOf("*/*")) })
         MeViews.add(backup.content, MeViews.caption(this, getString(R.string.data_backup_help)))
 
+        // Logs (moved here from About): saved with the backups, and optionally with every backup.
+        val logs = MeViews.card(column, getString(R.string.about_logs))
+        MeViews.add(logs.content, MeViews.caption(this, getString(R.string.about_logs_help)), gap = false)
+        val backupLogs = SwitchRow(this, getString(R.string.data_backup_logs), getString(R.string.data_backup_logs_help))
+        backupLogs.onChange = { vm.setBackupLogs(it) }
+        MeViews.add(logs.content, backupLogs)
+        // Debug builds add the Bluetooth capture to the zip; release builds can't record one.
+        MeViews.add(logs.content, FoodViews.outlinedButton(this, getString(R.string.about_export_logs)) {
+            LogExport.run(this, this, withCapture = DebugTools.ENABLED)
+        })
+
         // Automatic
         val auto = MeViews.card(column, getString(R.string.data_auto_title))
         val autoBackup = SwitchRow(this, getString(R.string.data_auto_backup), getString(R.string.data_auto_backup_help))
@@ -163,6 +176,7 @@ class DataActivity : MeScreenActivity() {
             backupFolder.trailing = Saf.folderLabel(s.backupFolder) ?: getString(R.string.data_folder_none)
             every.trailing = resources.getQuantityString(R.plurals.data_days, s.everyDays, s.everyDays)
             encrypt.checked = s.encrypt
+            backupLogs.checked = s.backupLogs
             passRow.trailing = getString(if (s.passphraseStored) R.string.data_passphrase_kept else R.string.data_passphrase_none)
             passRow.subtitle = if (s.autoBackupNeedsPassphrase) getString(R.string.data_passphrase_needed) else null
             for (v in listOf(backupFolder, every, encrypt, passRow)) v.visibility = if (s.autoBackup) View.VISIBLE else View.GONE
@@ -175,6 +189,10 @@ class DataActivity : MeScreenActivity() {
             s.message?.let {
                 toast(messageText(it))
                 vm.messageShown()
+                // A manual backup also saves the logs zip when "Include logs with backups" is on.
+                if (it is DataMessage.BackedUp) {
+                    lifecycleScope.launch { LogExport.saveWithBackups(this@DataActivity, DebugTools.ENABLED) }
+                }
             }
         }
     }

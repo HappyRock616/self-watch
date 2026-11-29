@@ -96,10 +96,7 @@ class DevicesFragment : TabFragment(R.layout.fragment_devices, R.menu.menu_devic
         val cards = DeviceCardsView(this, v.cards, vm, { pairing }) {
             if (vm.syncNow()) toast(R.string.devices_sync_started) else toast(R.string.devices_service_refused)
         }
-        if (DebugTools.ENABLED) {
-            val column = v.dataCard.parent as ViewGroup
-            showCapture = DebugTools.addDevicesCard(this, column, column.indexOfChild(v.dataCard) + 1) { vm.setBleCapture(it) }
-        }
+        // No Debug card here any more: Bluetooth capture is in Watch settings and Export logs in Data and backups.
         rows = DeviceRow.entries.associateWith { r -> view.findViewById<ListRow>(r.viewId) }
         for ((r, row) in rows) {
             row.onClick = when (r) {

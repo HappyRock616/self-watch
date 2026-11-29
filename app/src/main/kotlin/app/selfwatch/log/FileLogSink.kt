@@ -45,7 +45,7 @@ class FileLogSink(
     /** The previous file (rotated out). */
     val previous: File get() = File(dir, "$baseName.1.log")
 
-    /** The log files that exist, oldest first (for "Export logs" in About). */
+    /** The log files that exist, oldest first (for "Export logs" in Data and backups). */
     fun files(): List<File> = listOf(previous, current).filter { it.isFile }
 
     override fun write(level: Int, tag: String, msg: String, t: Throwable?) {

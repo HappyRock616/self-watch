@@ -127,6 +127,24 @@ class WebRequestRouterTest {
     }
 
     @Test
+    fun gpsAssistFileOverTheWebLimitStillReachesTheWatch() = runBlocking {
+        // Real case, 2026-11-29: a week of GPS help was a 66,048-byte tar, just over the 64 KB web limit, so every
+        // fetch was dropped as too large and the watch retried all day. GPS help has its own limit.
+        val r = WebRequestRouter(http, scope)
+        val marker = mapOf(WebRequestRouter.EPHEMERIS_HEADER to "1")
+        val url = "https://api.gcs.garmin.com/ephemeris/cpe/sony/lle?coverage=WEEKS_1&constellations=GPS,GLONASS,GALILEO,QZSS"
+        val tar = "x".repeat(66_048)
+        http.enqueue(200, tar)
+        val answer = r.answer(req(url, headers = marker))
+        assertEquals(200, answer.status)
+        assertEquals(66_048, answer.body.size)
+        assertEquals(WebRequestRouter.MAX_EPHEMERIS_BYTES.toLong(), http.requests().last().maxBytes)
+        // Other watch-app requests keep the 64 KB limit.
+        http.enqueue(200, tar)
+        assertEquals(WebStatus.TOO_LARGE, r.answer(req("https://api.example.org/big")).status)
+    }
+
+    @Test
     fun gpsAssistIsCachedAndRevalidatedNeverRefetchedWhileFresh() = runBlocking {
         var now = 1_000_000L
         val store = MemoryEphemerisStore()

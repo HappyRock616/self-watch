@@ -72,6 +72,13 @@ object AutoJobs {
     @Volatile
     var passphrase: (suspend () -> CharArray?)? = null
 
+    /**
+     * Runs after each automatic backup that was written (the app wires "Include logs with backups": one logs zip
+     * next to the backup when that switch is on). Its failure never fails the backup.
+     */
+    @Volatile
+    var afterBackup: (suspend (Context) -> Unit)? = null
+
     private fun scheduler(ctx: Context): JobScheduler? = ctx.getSystemService(JobScheduler::class.java)
 
     private fun component(ctx: Context) = ComponentName(ctx, AutoJobService::class.java)
@@ -136,9 +143,19 @@ object AutoJobs {
         val writer = BackupWriter(ctx)
         val name = BackupWriter.fileName(System.currentTimeMillis() / 1000, java.time.ZoneId.systemDefault(), pass != null)
         val mime = if (pass != null) "application/octet-stream" else "application/zip"
-        return writeDocument(ctx.contentResolver, tree, mime, name) { sink ->
+        val ok = writeDocument(ctx.contentResolver, tree, mime, name) { sink ->
             writer.write(sink, pass).also { pass?.fill(' ') } is Outcome.Ok
         }
+        if (ok) {
+            try {
+                afterBackup?.invoke(ctx)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SwLog.w(TAG, "after-backup step failed", e)
+            }
+        }
+        return ok
     }
 
     /**

@@ -86,7 +86,7 @@ class MeScreensTest {
     fun screensOpenWithEmptyData() {
         open(PrivacyActivity::class.java, "Internet switches")
         open(NetworkLogActivity::class.java, "No requests yet.")
-        open(SettingsActivity::class.java, "Always connected")
+        open(SettingsActivity::class.java, "Food tracking")
         open(AboutActivity::class.java, "GNU Affero General Public License")
         open(FoodDataActivity::class.java, "Not installed")
         open(DataActivity::class.java, "No backup yet")

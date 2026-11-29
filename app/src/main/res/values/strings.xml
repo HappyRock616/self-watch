@@ -142,8 +142,10 @@
     <string name="me_profile_sub">height, age</string>
     <string name="me_network">Network activity</string>
     <string name="me_permissions">Permissions</string>
-    <string name="me_data">Data</string>
-    <string name="me_data_sub">import, export, backup</string>
+    <string name="me_data">Data and backups</string>
+    <string name="me_data_sub">import, export, backups, Health Connect, logs</string>
+    <string name="me_preferences">Preferences</string>
+    <string name="me_preferences_sub">units, food tracking, theme</string>
     <string name="me_health_connect">Health Connect</string>
     <string name="me_food_data">Food data</string>
     <string name="me_appearance">Appearance</string>

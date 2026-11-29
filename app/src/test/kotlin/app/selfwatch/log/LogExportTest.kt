@@ -55,4 +55,17 @@ class LogExportTest {
         val names = ZipFile(zip).use { z -> z.entries().toList().map { it.name }.toSet() }
         assertEquals(setOf("info.txt", "logs/app.log"), names)
     }
+
+    @Test
+    fun networkActivityIsCombinedIntoTheSameZip() {
+        LogSinks.dir(ctx).deleteRecursively()
+        BleLog.forContext(ctx).dir.deleteRecursively()
+        val csv = "time,feature,host,method,bytes_up,bytes_down,result\n2026-11-29T05:19:31-05:00,gps_assist,api.gcs.garmin.com,GET,0,0,error\n"
+        // Even with no log files, the network list alone is worth a zip.
+        val zip = LogExport.buildZip(ctx, withCapture = false, networkCsv = csv)!!
+        ZipFile(zip).use { z ->
+            assertEquals(setOf("info.txt", "network.csv"), z.entries().toList().map { it.name }.toSet())
+            assertEquals(csv, z.getInputStream(z.getEntry("network.csv")).readBytes().decodeToString())
+        }
+    }
 }

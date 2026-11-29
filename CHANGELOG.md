@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.6
+
+- GPS help works: the watch's weekly satellite file (about 66 KB) was just over the 64 KB web limit, so every download failed and the watch kept asking. GPS help now has its own 1 MB limit, like Gadgetbridge.
+- Weather: Devices → Weather lists the weather apps that work offline with Self Watch (Breezy Weather, QuickWeather, Tiny Weather Forecast Germany), shows which are installed, gives the steps for each and opens them. The Breezy steps now point to Settings → External modules → Send Gadgetbridge data.
+- Privacy center: a Weather (offline) section shows whether local weather is on, which app sends it and when the last forecast came.
+- Menus cleaned up, each setting in one place. Me holds what is about you: Goals, Profile, Preferences (units, food tracking, theme), the Privacy center (with Network activity and Permissions), Data and backups (with Health Connect), Food data and About. The duplicate rows (Network activity, Permissions, Health Connect, Appearance) are gone.
+- Watch connection (always connected or sync only, and how often) is set only in Devices > Watch settings. Debug builds: Bluetooth capture is only in Watch settings too.
+- Logs moved from About to Data and backups. Export logs saves one zip with the app log and the network activity list, in your backup folder (or Download/Self Watch). New switch: Include logs with backups saves that zip next to every backup.
+
 ## 0.0.5
 
 - Watch link: Bluetooth writes no longer wait for a reply per packet, so syncs are faster and the watch stops resending data. A sync can no longer leave the watch stuck mid-transfer; failed syncs retry on their own. The link keeps the larger packet size Android already agreed on.

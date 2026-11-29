@@ -108,6 +108,8 @@ data class DataUiState(
     val everyDays: Int = DEFAULT_EVERY_DAYS,
     val encrypt: Boolean = true,
     val passphraseStored: Boolean = false,
+    /** "Include logs with backups": each backup also saves one logs zip. */
+    val backupLogs: Boolean = false,
     val autoGpx: Boolean = false,
     val exportFolder: String? = null,
     val hcStatus: HcStatus = HcStatus.UNSUPPORTED,
@@ -157,6 +159,7 @@ class DataViewModel(
                     settings.observe(SettingKeys.BACKUP_FOLDER_URI), settings.observe(SettingKeys.BACKUP_EVERY_DAYS),
                     settings.observe(SettingKeys.BACKUP_ENCRYPT), settings.observe(SettingKeys.EXPORT_AUTO_GPX),
                     settings.observe(SettingKeys.EXPORT_FOLDER_URI), settings.observe(HcKeys.ENABLED),
+                    settings.observe(SettingKeys.BACKUP_LOGS),
                 ),
             ) { v -> v }.collect { v ->
                 mutable.update {
@@ -171,6 +174,7 @@ class DataViewModel(
                         autoGpx = v[5].toBool(false),
                         exportFolder = v[6]?.takeIf { s -> s.isNotEmpty() },
                         hcEnabled = v[7].toBool(false),
+                        backupLogs = v[8].toBool(false),
                     )
                 }
             }
@@ -338,6 +342,9 @@ class DataViewModel(
 
     /** Encrypt automatic backups (needs a stored passphrase). */
     fun setEncrypt(on: Boolean) = save { settings.setBool(SettingKeys.BACKUP_ENCRYPT, on) }
+
+    /** "Include logs with backups" on or off. */
+    fun setBackupLogs(on: Boolean) = save { settings.setBool(SettingKeys.BACKUP_LOGS, on) }
 
     /** Stores [passphrase] for automatic backups (Keystore-encrypted). The array is wiped. */
     fun storePassphrase(passphrase: CharArray) = work {

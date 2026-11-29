@@ -40,18 +40,16 @@ class MeFragment : TabFragment(R.layout.fragment_me, R.menu.menu_me) {
         }
         row(R.id.row_goals) { Nav.open(this, GoalsFragment()) }
         row(R.id.row_profile) { Nav.open(this, ProfileFragment()) }
-        row(R.id.row_network) { open(NetworkLogActivity::class.java) }
-        row(R.id.row_permissions) { open(PrivacyActivity::class.java) }
-        row(R.id.row_data) { open(DataActivity::class.java) }
-        row(R.id.row_health_connect) { open(DataActivity::class.java) }
-        row(R.id.row_food_data) { open(FoodDataActivity::class.java) }
-        row(R.id.row_appearance) { open(SettingsActivity::class.java) }
+        // One row per screen (no duplicates): Network activity and Permissions are in the Privacy center card above;
+        // Health Connect is in Data and backups; appearance is in Preferences; watch connection is in Devices.
         row(R.id.row_settings) { open(SettingsActivity::class.java) }
+        row(R.id.row_data) { open(DataActivity::class.java) }
+        row(R.id.row_food_data) { open(FoodDataActivity::class.java) }
         row(R.id.row_about) { open(AboutActivity::class.java) }
 
-        val appearanceRow = view.findViewById<ListRow>(R.id.row_appearance)
+        val prefsRow = view.findViewById<ListRow>(R.id.row_settings)
         collectWhileStarted(vm.appearance) { a ->
-            appearanceRow.trailing = getString(R.string.appearance_summary, getString(nightLabel(a.night)), getString(themeLabel(a.theme)))
+            prefsRow.trailing = getString(R.string.appearance_summary, getString(nightLabel(a.night)), getString(themeLabel(a.theme)))
         }
         collectWhileStarted(vm.requests) { r ->
             requests.text = requestsText(r)

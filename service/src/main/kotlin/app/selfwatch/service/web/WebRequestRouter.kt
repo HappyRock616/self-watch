@@ -107,6 +107,7 @@ public class WebRequestRouter(
     private val http: Http,
     private val scope: CoroutineScope,
     private val maxResponseBytes: Int = MAX_RESPONSE_BYTES,
+    private val maxEphemerisBytes: Int = MAX_EPHEMERIS_BYTES,
     private val maxRequestBytes: Int = MAX_REQUEST_BYTES,
     private val timeoutMs: Int = TIMEOUT_MS,
     private val maxConcurrent: Int = MAX_CONCURRENT,
@@ -165,9 +166,14 @@ public class WebRequestRouter(
             WebRoute.GpsAssist -> NetFeature.GPS_ASSIST
         }
         val store = ephemerisStore.takeIf { feature == NetFeature.GPS_ASSIST && method == "GET" }
+        // GPS help files are raw downloads the garmin driver hands over by data transfer and checks against the
+        // watch's own max_size, so they get their own limit: a week of GPS+GLONASS+Galileo+QZSS was 66,048 bytes on
+        // 2026-11-29, just over the 64 KB web limit, and every fetch failed. The reference reads up to 1 MB.
+        // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/AgpsInterceptor.java (readAll 1 MB)
+        val limit = if (feature == NetFeature.GPS_ASSIST) maxEphemerisBytes else maxResponseBytes
         val cached = store?.load(req.url)
         val now = nowSec()
-        if (cached != null && now - cached.checkedSec in 0 until EPHEMERIS_FRESH_SEC && cached.body.size <= maxResponseBytes) {
+        if (cached != null && now - cached.checkedSec in 0 until EPHEMERIS_FRESH_SEC && cached.body.size <= limit) {
             SwLog.i(TAG, "GPS assistance answered from the phone (${cached.body.size} bytes, no network)")
             return WatchCommand.WebResponse(req.requestId, HTTP_OK, cached.body, cached.contentType)
         }
@@ -182,7 +188,7 @@ public class WebRequestRouter(
             headers = req.headers.filterKeys { !it.equals(EPHEMERIS_HEADER, ignoreCase = true) } + conditional,
             body = req.body,
             timeoutMs = timeoutMs,
-            maxBytes = maxResponseBytes.toLong(),
+            maxBytes = limit.toLong(),
         )
         val result = withTimeoutOrNull(timeoutMs.toLong() + TIMEOUT_SLACK_MS) { http.send(httpReq) }
             ?: return error(req.requestId, WebStatus.TIMED_OUT)
@@ -200,13 +206,13 @@ public class WebRequestRouter(
                     SwLog.i(TAG, "GPS assistance unchanged (304), answered from the phone")
                     return WatchCommand.WebResponse(req.requestId, HTTP_OK, cached.body, cached.contentType)
                 }
-                if (store != null && r.status == HTTP_OK && r.body.isNotEmpty() && r.body.size <= maxResponseBytes) {
+                if (store != null && r.status == HTTP_OK && r.body.isNotEmpty() && r.body.size <= limit) {
                     val fresh = CachedEphemeris(
                         r.body, header(r.headers, "Content-Type"), header(r.headers, "ETag"), header(r.headers, "Last-Modified"), now,
                     )
                     store.save(req.url, fresh)
                 }
-                if (r.body.size > maxResponseBytes) {
+                if (r.body.size > limit) {
                     error(req.requestId, WebStatus.TOO_LARGE)
                 } else {
                     SwLog.i(TAG, "web request ${feature.name} ${safeHost(req.url)}: ${r.status}, ${r.body.size} bytes")
@@ -226,6 +232,9 @@ public class WebRequestRouter(
     public companion object {
         /** Largest response body passed to the watch (bytes). */
         public const val MAX_RESPONSE_BYTES: Int = 64 * 1024
+
+        /** Largest GPS help file accepted (bytes); the watch's own raw max_size still applies on the way out. */
+        public const val MAX_EPHEMERIS_BYTES: Int = 1024 * 1024
 
         /** Largest request body accepted from the watch (bytes). */
         public const val MAX_REQUEST_BYTES: Int = 64 * 1024

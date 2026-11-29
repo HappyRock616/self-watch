@@ -10,14 +10,11 @@ package app.selfwatch.me
 import android.os.Bundle
 import app.selfwatch.AppInfo
 import app.selfwatch.R
-import app.selfwatch.debug.DebugTools
-import app.selfwatch.food.FoodViews
-import app.selfwatch.log.LogExport
 
 /**
  * About (C20): version, the slogan, licences (AGPL app, Apache-2.0 client kit, ODbL food data with
- * the Open Food Facts attribution), thanks to the reference projects, open-source notices for every
- * library in the app, and Export logs (one zip saved to Download/Self Watch, then an optional share; nothing is sent by the app).
+ * the Open Food Facts attribution), thanks to the reference projects and open-source notices for every
+ * library in the app. Export logs lives in Data and backups.
  */
 class AboutActivity : MeScreenActivity() {
 
@@ -43,12 +40,6 @@ class AboutActivity : MeScreenActivity() {
             val (name, licence) = line.split('|', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
             MeViews.row(notices.content, name, licence)
         }
-
-        val logs = MeViews.card(column, getString(R.string.about_logs))
-        MeViews.add(logs.content, MeViews.caption(this, getString(R.string.about_logs_help)), gap = false)
-        MeViews.add(logs.content, FoodViews.outlinedButton(this, getString(R.string.about_export_logs)) { exportLogs() })
+        // Logs moved to Data and backups (Export logs, Include logs with backups).
     }
-
-    // Debug builds add the Bluetooth capture to the zip; release builds can't record one.
-    private fun exportLogs() = LogExport.run(this, this, withCapture = DebugTools.ENABLED)
 }

@@ -95,7 +95,7 @@ object DebugUiProbe {
         }
         val settingsController = Robolectric.buildActivity(SettingsActivity::class.java).setup()
         try {
-            out["Settings"] = wait(settingsController.get(), "Settings") { it.contains("Always connected") }
+            out["Settings"] = wait(settingsController.get(), "Settings") { it.contains("Food tracking") }
         } finally {
             close(settingsController)
         }

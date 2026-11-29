@@ -27,7 +27,8 @@ import app.selfwatch.db.SettingKeys
 import app.selfwatch.db.Table
 import app.selfwatch.debug.DebugTools
 import app.selfwatch.graph
-import app.selfwatch.me.SettingsActivity
+import app.selfwatch.me.MeViews
+import app.selfwatch.me.SettingsViewModel
 import app.selfwatch.me.SwitchRow
 import app.selfwatch.model.device.Feature
 import app.selfwatch.shell.DetailFragment
@@ -140,8 +141,14 @@ class WatchSettingsFragment : DetailFragment() {
         WatchSettingsViewModel.factory(requireContext().graph, DebugTools.ENABLED)
     }
 
+    private val connVm: SettingsViewModel by viewModels {
+        SettingsViewModel.factory(requireContext().graph, DebugTools.ENABLED)
+    }
+
     private lateinit var findBox: LinearLayout
     private lateinit var mode: ListRow
+    private lateinit var hours: ListRow
+    private lateinit var modeHelp: TextView
     private lateinit var fakeAuth: SwitchRow
     private lateinit var signInHint: TextView
     private var showCapture: ((Boolean) -> Unit)? = null
@@ -173,11 +180,33 @@ class WatchSettingsFragment : DetailFragment() {
         val m = Views.card(column, null)
         val mc = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         m.addView(mc)
+        // Connection belongs to the paired watch, so it is set here only (it used to live in Me > Settings too).
         mode = ListRow(ctx).apply {
             title = getString(R.string.devices_connection_mode)
-            onClick = { startActivity(Intent(ctx, SettingsActivity::class.java)) }
+            onClick = {
+                val labels = listOf(getString(R.string.settings_always), getString(R.string.settings_sync_only))
+                MeViews.choose(ctx, getString(R.string.devices_connection_mode), labels, if (connVm.state.value.alwaysConnected) 0 else 1) {
+                    connVm.setAlwaysConnected(it == 0)
+                }
+            }
         }
         mc.addView(mode, Views.matchWrap(ctx))
+        hours = ListRow(ctx).apply {
+            title = getString(R.string.settings_sync_every)
+            onClick = {
+                val labels = SettingsViewModel.HOURS.map { h -> resources.getQuantityString(R.plurals.settings_hours, h, h) }
+                MeViews.choose(ctx, getString(R.string.settings_sync_every), labels, SettingsViewModel.HOURS.indexOf(connVm.state.value.syncHours)) {
+                    connVm.setSyncHours(SettingsViewModel.HOURS[it])
+                }
+            }
+        }
+        mc.addView(hours, Views.matchWrap(ctx))
+        modeHelp = DevicesUi.note(mc, null)
+        collectWhileStarted(connVm.state) { s ->
+            hours.trailing = resources.getQuantityString(R.plurals.settings_hours, s.syncHours, s.syncHours)
+            hours.isVisible = !s.alwaysConnected
+            modeHelp.text = getString(if (s.alwaysConnected) R.string.settings_always_help else R.string.settings_sync_only_help)
+        }
         fakeAuth = SwitchRow(ctx, getString(R.string.devices_fake_auth), getString(R.string.devices_fake_auth_help)).apply {
             onChange = { on -> if (on) confirmFakeAuth() else vm.setFakeAuth(false) }
         }

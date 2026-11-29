@@ -29,7 +29,16 @@
         <item>Food data can be loaded from a file, so the internet can stay off completely.</item>
     </string-array>
     <string name="privacy_switches_title">Internet switches</string>
-    <string name="privacy_switches_help">Each switch says what it sends. Turn off anything you don\'t want; a blocked feature still works offline where it can. Weather comes from a weather app on this phone and needs no switch.</string>
+    <string name="privacy_switches_help">Each switch says what it sends. Turn off anything you don\'t want; a blocked feature still works offline where it can.</string>
+    <string name="privacy_weather_title">Weather (offline)</string>
+    <string name="privacy_weather_help">Weather comes from a weather app on this phone, so it needs no internet switch. Change it in Devices → Weather.</string>
+    <string name="privacy_weather_row">Local weather</string>
+    <string name="privacy_weather_off">Off: no weather is sent to the watch.</string>
+    <string name="privacy_weather_no_app">On, but no compatible weather app is installed.</string>
+    <string name="privacy_weather_waiting">On. %1$s is installed but hasn\'t sent a forecast yet.</string>
+    <string name="privacy_weather_ok">On. Last forecast %1$s.</string>
+    <string name="privacy_weather_state_on">On</string>
+    <string name="privacy_weather_state_off">Off</string>
     <string name="privacy_permissions_title">Permissions</string>
     <string name="privacy_permissions_help">Tap a permission to allow it, or to open the Android page where you can change it.</string>
     <string name="privacy_manage">Open Android settings</string>
@@ -127,10 +136,13 @@
         <item>Protocol Buffers (lite)|BSD 3-Clause License</item>
     </string-array>
     <string name="about_logs">Logs</string>
-    <string name="about_logs_help">The app keeps a short log on this phone. Export saves it as one zip file in Download/Self Watch, ready to share; the log holds no health values.</string>
+    <string name="about_logs_help">The app keeps a short log on this phone, plus the network activity list. Export saves both as one zip file in your backup folder (or Download/Self Watch when none is set), ready to share; the logs hold no health values.</string>
+    <string name="data_backup_logs">Include logs with backups</string>
+    <string name="data_backup_logs_help">Each backup also saves one logs zip next to it (app log and network activity), handy when reporting a problem. The logs hold no health values.</string>
     <string name="log_export_title">Logs exported</string>
     <string name="log_export_saved">Saved to %1$s. Open it from the Files app, or share it now.</string>
     <string name="log_export_not_saved">Could not save to Downloads. Share it instead.</string>
+    <string name="log_export_backup_folder">your backup folder (%1$s)</string>
     <string name="log_export_share">Share</string>
     <string name="about_export_logs">Export logs</string>
 

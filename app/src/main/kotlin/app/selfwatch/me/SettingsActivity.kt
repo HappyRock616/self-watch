@@ -16,9 +16,9 @@ import app.selfwatch.ui.SwTheme
 import app.selfwatch.ui.components.ThemeSwatch
 
 /**
- * Settings (C20): connection mode and sync hours, food tracking, units, light/dark and color theme. Debug
- * builds add an Advanced card ([DebugTools.addSettingsAdvanced]): Bluetooth capture and the fake Garmin
- * sign-in (off by default; turning it on shows the plain COMPATIBILITY R1 warning first).
+ * Preferences (C20): the user's own choices, not tied to a watch: food tracking, units, light/dark and color
+ * theme. Watch connection (always connected or sync only, and how often) and the debug Bluetooth capture live
+ * in Devices > Watch settings, so nothing is set in two places.
  */
 class SettingsActivity : MeScreenActivity() {
 
@@ -26,23 +26,7 @@ class SettingsActivity : MeScreenActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        buildScreen(R.string.me_settings)
-
-        val conn = MeViews.card(column, getString(R.string.settings_connection))
-        val mode = MeViews.row(conn.content, getString(R.string.settings_connection_mode)) {
-            val labels = listOf(getString(R.string.settings_always), getString(R.string.settings_sync_only))
-            MeViews.choose(this, getString(R.string.settings_connection_mode), labels, if (vm.state.value.alwaysConnected) 0 else 1) {
-                vm.setAlwaysConnected(it == 0)
-            }
-        }
-        val hours = MeViews.row(conn.content, getString(R.string.settings_sync_every)) {
-            val labels = SettingsViewModel.HOURS.map { h -> resources.getQuantityString(R.plurals.settings_hours, h, h) }
-            MeViews.choose(this, getString(R.string.settings_sync_every), labels, SettingsViewModel.HOURS.indexOf(vm.state.value.syncHours)) {
-                vm.setSyncHours(SettingsViewModel.HOURS[it])
-            }
-        }
-        val modeHelp = MeViews.caption(this, null)
-        MeViews.add(conn.content, modeHelp)
+        buildScreen(R.string.me_preferences)
 
         val food = MeViews.card(column, getString(R.string.settings_food))
         val foodSwitch = SwitchRow(this, getString(R.string.settings_food_tracking), getString(R.string.settings_food_tracking_help))
@@ -71,19 +55,11 @@ class SettingsActivity : MeScreenActivity() {
             }
         }
 
-        // Debug builds only: the Advanced card (Bluetooth capture).
-        val advanced = if (DebugTools.ENABLED) DebugTools.addSettingsAdvanced(this, column) { vm.setBleCapture(it) } else null
-
         collect(vm.state) { s ->
-            mode.trailing = getString(if (s.alwaysConnected) R.string.settings_always else R.string.settings_sync_only)
-            hours.trailing = resources.getQuantityString(R.plurals.settings_hours, s.syncHours, s.syncHours)
-            hours.visibility = if (s.alwaysConnected) android.view.View.GONE else android.view.View.VISIBLE
-            modeHelp.text = getString(if (s.alwaysConnected) R.string.settings_always_help else R.string.settings_sync_only_help)
             foodSwitch.checked = s.foodEnabled
             unitsRow.trailing = unitsLabel(s.units)
             theme.trailing = getString(MeFragment.nightLabel(s.appearance.night))
             colorRow.trailing = getString(MeFragment.themeLabel(s.appearance.theme))
-            advanced?.invoke(s.bleCapture)
         }
     }
 

@@ -11,7 +11,15 @@ import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
+import app.selfwatch.db.SelfWatchDb
+import app.selfwatch.db.SettingKeys
+import app.selfwatch.me.NetworkLogViewModel
+import app.selfwatch.net.NetworkLog
+import kotlinx.coroutines.flow.first
+import java.time.ZoneId
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
@@ -39,22 +47,20 @@ import java.util.zip.ZipOutputStream
 
 /**
  * Export logs as ONE zip file (Android's share sheet often fails with several attachments). The zip holds
- * the app's log files (`files/logs/`), a short `info.txt` (app and Android version, phone model) and, when
- * [withCapture] is true, the Bluetooth capture (`files/blelog/`). It is saved to the phone's
- * Download/Self Watch folder (Android 10 and later, no permission needed) and can then be shared.
+ * the app's log files (`files/logs/`), the network activity list (`network.csv`, the same columns as Network
+ * activity > Export), a short `info.txt` (app and Android version, phone model) and, when [withCapture] is
+ * true, the Bluetooth capture (`files/blelog/`). It is saved to the backup folder when one is set (so logs sit
+ * with the backups), otherwise to the phone's Download/Self Watch folder, and can then be shared. With
+ * "Include logs with backups" on ([SettingKeys.BACKUP_LOGS]), every backup also saves one ([saveWithBackups]).
  */
 object LogExport {
     private const val TAG = "LogExport"
     private const val FOLDER = "Self Watch"
 
-    /** Builds the zip, saves it to Downloads and shows where, with a Share button. */
+    /** Builds the zip, saves it next to the backups (or to Downloads) and shows where, with a Share button. */
     fun run(activity: Activity, owner: LifecycleOwner, withCapture: Boolean) {
-        (activity.applicationContext as? SelfWatchApp)?.logFile?.flush()
         owner.lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                val zip = buildZip(activity, withCapture) ?: return@withContext null
-                zip to saveToDownloads(activity, zip)
-            }
+            val result = withContext(Dispatchers.IO) { buildAndSave(activity, withCapture) }
             if (activity.isFinishing || activity.isDestroyed) return@launch
             if (result == null) {
                 DevicesUi.toast(activity, activity.getString(R.string.devices_share_none))
@@ -73,11 +79,53 @@ object LogExport {
         }
     }
 
-    /** The zip in `cache/export/`, or null when there is nothing to put in it. */
-    fun buildZip(ctx: Context, withCapture: Boolean): File? {
+    /**
+     * With "Include logs with backups" on, saves one logs zip next to the backups (called after each backup,
+     * manual or automatic). Returns where it went, or null when the switch is off or nothing could be saved.
+     */
+    suspend fun saveWithBackups(ctx: Context, withCapture: Boolean): String? {
+        if (!SelfWatchDb.get(ctx).settings.getBool(SettingKeys.BACKUP_LOGS)) return null
+        return withContext(Dispatchers.IO) { buildAndSave(ctx, withCapture)?.second }
+    }
+
+    /** Flushes the log, builds the zip and saves it: the zip and where it was saved (null: not saved), or null when empty. */
+    private suspend fun buildAndSave(ctx: Context, withCapture: Boolean): Pair<File, String?>? {
+        (ctx.applicationContext as? SelfWatchApp)?.logFile?.flush()
+        val zip = buildZip(ctx, withCapture, networkCsv(ctx)) ?: return null
+        val tree = SelfWatchDb.get(ctx).settings.get(SettingKeys.BACKUP_FOLDER_URI)?.takeIf { it.isNotEmpty() }?.let(Uri::parse)
+        val saved = tree?.let { saveToFolder(ctx, it, zip) } ?: saveToDownloads(ctx, zip)
+        return zip to saved
+    }
+
+    /** The network activity list as CSV (newest [NetworkLogViewModel.MAX_ROWS] rows), or null when empty. */
+    private suspend fun networkCsv(ctx: Context): String? = try {
+        val rows = NetworkLog(SelfWatchDb.get(ctx)).recent(NetworkLogViewModel.MAX_ROWS).first()
+        if (rows.isEmpty()) null else NetworkLogViewModel.toCsv(rows, ZoneId.systemDefault())
+    } catch (e: Exception) {
+        SwLog.w(TAG, "network log not added", e)
+        null
+    }
+
+    /** Copies [zip] into the folder [tree] (the backup folder); returns the name shown to the user, or null. */
+    private fun saveToFolder(ctx: Context, tree: Uri, zip: File): String? {
+        val resolver = ctx.contentResolver
+        if (resolver.persistedUriPermissions.none { it.uri == tree && it.isWritePermission }) return null
+        return try {
+            val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+            val doc = DocumentsContract.createDocument(resolver, parent, "application/zip", zip.name) ?: return null
+            resolver.openOutputStream(doc)?.use { o -> zip.inputStream().use { it.copyTo(o) } } ?: return null
+            ctx.getString(R.string.log_export_backup_folder, zip.name)
+        } catch (e: Exception) {
+            SwLog.w(TAG, "could not save to the backup folder", e)
+            null
+        }
+    }
+
+    /** The zip in `cache/export/`, or null when there is nothing to put in it. [networkCsv] becomes `network.csv`. */
+    fun buildZip(ctx: Context, withCapture: Boolean, networkCsv: String? = null): File? {
         val logs = FileShare.filesIn(LogSinks.dir(ctx))
         val capture = if (withCapture) FileShare.filesIn(BleLog.forContext(ctx).dir) else emptyList()
-        if (logs.isEmpty() && capture.isEmpty()) return null
+        if (logs.isEmpty() && capture.isEmpty() && networkCsv == null) return null
         val dir = File(ctx.cacheDir, "export").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
@@ -88,6 +136,11 @@ object LogExport {
             z.closeEntry()
             for (f in logs) add(z, "logs/${f.name}", f)
             for (f in capture) add(z, "bluetooth/${f.name}", f)
+            if (networkCsv != null) {
+                z.putNextEntry(ZipEntry("network.csv"))
+                z.write(networkCsv.toByteArray())
+                z.closeEntry()
+            }
         }
         return out
     }

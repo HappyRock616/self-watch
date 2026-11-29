@@ -90,6 +90,9 @@ public object SettingKeys {
     /** Encrypt backups (bool). */
     public const val BACKUP_ENCRYPT: String = "backup.encrypt"
 
+    /** Save one combined logs zip next to each backup (bool, off by default). */
+    public const val BACKUP_LOGS: String = "backup.logs"
+
     /** Export every workout as GPX automatically (bool). */
     public const val EXPORT_AUTO_GPX: String = "export.auto_gpx"
 
@@ -222,6 +225,7 @@ public object SettingKeys {
         put(BACKUP_AUTO, "false")
         put(BACKUP_EVERY_DAYS, "7")
         put(BACKUP_ENCRYPT, "true")
+        put(BACKUP_LOGS, "false")
         put(EXPORT_AUTO_GPX, "false")
         put(ONBOARDING_DONE, "false")
         for (f in NetFeature.entries) put(net(f), f.defaultOn.toString())

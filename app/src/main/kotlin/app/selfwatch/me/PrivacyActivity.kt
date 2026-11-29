@@ -26,8 +26,15 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import app.selfwatch.R
+import androidx.lifecycle.lifecycleScope
 import app.selfwatch.data.AndroidHcOps
+import app.selfwatch.db.SettingKeys
 import app.selfwatch.devices.AndroidPermissionChecker
+import app.selfwatch.devices.DevicesFragment
+import app.selfwatch.devices.WeatherApps
+import app.selfwatch.service.relay.RelaySettings
+import app.selfwatch.service.relay.WeatherStore
+import kotlinx.coroutines.launch
 import app.selfwatch.food.FoodViews
 import app.selfwatch.graph
 import app.selfwatch.interop.hc.HcAvailability
@@ -90,6 +97,12 @@ class PrivacyActivity : MeScreenActivity() {
             }
         }
 
+        // Weather needs no internet switch (a weather app on the phone sends it), but whether it is on and working
+        // belongs here too: on or off, which compatible app is installed, and when the last forecast came.
+        val weather = MeViews.card(column, getString(R.string.privacy_weather_title))
+        MeViews.add(weather.content, MeViews.caption(this, getString(R.string.privacy_weather_help)), gap = false)
+        weatherRow = MeViews.row(weather.content, getString(R.string.privacy_weather_row)).apply { tag = "privacy_weather" }
+
         val perms = MeViews.card(column, getString(R.string.privacy_permissions_title))
         MeViews.add(perms.content, MeViews.caption(this, getString(R.string.privacy_permissions_help)), gap = false)
         val permRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -126,6 +139,27 @@ class PrivacyActivity : MeScreenActivity() {
     override fun onResume() {
         super.onResume()
         vm.refreshPermissions()
+        refreshWeather()
+    }
+
+    private var weatherRow: ListRow? = null
+
+    /** Local weather: on or off, the installed compatible app and the last forecast (read again on each return). */
+    private fun refreshWeather() {
+        val row = weatherRow ?: return
+        val settings = graph.db.settings
+        lifecycleScope.launch {
+            val on = settings.getBool(SettingKeys.WEATHER_ENABLED)
+            val lastSec = settings.get(RelaySettings.WEATHER_LAST)?.let { WeatherStore.decode(it) }?.now?.tSec
+            val app = WeatherApps.installed(this@PrivacyActivity).firstOrNull()
+            row.trailing = getString(if (on) R.string.privacy_weather_state_on else R.string.privacy_weather_state_off)
+            row.subtitle = when {
+                !on -> getString(R.string.privacy_weather_off)
+                lastSec != null -> getString(R.string.privacy_weather_ok, DevicesFragment.whenText(this@PrivacyActivity, lastSec))
+                app != null -> getString(R.string.privacy_weather_waiting, getString(app.name))
+                else -> getString(R.string.privacy_weather_no_app)
+            }
+        }
     }
 
     private fun openAppSettings() {

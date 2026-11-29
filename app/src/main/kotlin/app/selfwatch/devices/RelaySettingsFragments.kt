@@ -25,6 +25,7 @@ import app.selfwatch.shell.Views
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.launch
+import app.selfwatch.ui.R as UiR
 
 /** The text for a [SendOutcome]. */
 internal fun sendText(ctx: Context, o: SendOutcome, @StringRes sent: Int): String = ctx.getString(
@@ -238,12 +239,35 @@ class WeatherFragment : DetailFragment() {
         enabled.setOnCheckedChangeListener { _, on -> if (!updating) vm.setEnabled(on) }
         DevicesUi.note(c, getString(R.string.devices_weather_note))
         last = DevicesUi.note(c, null)
+
+        // The compatible apps, whether each is installed, and the steps that make it send forecasts to Self Watch.
+        val appsCard = Views.card(column, getString(R.string.weather_apps_title))
+        val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        appsCard.addView(list)
+        val installed = WeatherApps.installed(ctx)
+        for (app in WeatherApps.ALL) {
+            val name = getString(app.name)
+            val isIn = app in installed
+            val status = getString(if (isIn) R.string.weather_app_installed else R.string.weather_app_not_installed)
+            DevicesUi.note(list, "$name · $status").setTextAppearance(UiR.style.TextAppearance_SelfWatch_BodyLarge)
+            DevicesUi.note(list, WeatherApps.steps(ctx, app))
+            val open = WeatherApps.launchIntent(ctx, app)
+            if (isIn && open != null) {
+                DevicesUi.button(list, getString(R.string.weather_app_open, name), outlined = true) { startActivity(open) }
+            }
+        }
+
         collectWhileStarted(vm.state) { s ->
             updating = true
             enabled.isChecked = s.enabled
             updating = false
-            last.text = s.lastForecastSec?.let { getString(R.string.devices_weather_last, DevicesFragment.whenText(ctx, it)) }
-                ?: getString(R.string.devices_weather_none)
+            val lastSec = s.lastForecastSec
+            val firstInstalled = installed.firstOrNull()
+            last.text = when {
+                lastSec != null -> getString(R.string.devices_weather_last, DevicesFragment.whenText(ctx, lastSec))
+                firstInstalled != null -> getString(R.string.devices_weather_none_installed, getString(firstInstalled.name))
+                else -> getString(R.string.devices_weather_none)
+            }
         }
     }
 }
