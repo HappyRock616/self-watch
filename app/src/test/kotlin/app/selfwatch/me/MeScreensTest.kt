@@ -88,7 +88,7 @@ class MeScreensTest {
         open(NetworkLogActivity::class.java, "No requests yet.")
         open(SettingsActivity::class.java, "Food tracking")
         open(AboutActivity::class.java, "GNU Affero General Public License")
-        open(FoodDataActivity::class.java, "Not installed")
+        open(FoodDataActivity::class.java, "Not set up yet")
         open(DataActivity::class.java, "No backup yet")
         open(ImportActivity::class.java, "No imports yet.")
     }

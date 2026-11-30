@@ -51,7 +51,13 @@ class FoodDbAutoInstallTest {
             progress += 500L to 1_000L
             return installAnswer.also { if (it is Outcome.Ok) installed = it.value }
         }
-        override suspend fun installFrom(input: InputStream): Outcome<Int> = error("unused")
+        var fromFile = 0
+        var fromFileAnswer: Outcome<Int> = Outcome.Ok(20261126)
+        override suspend fun installFrom(input: InputStream): Outcome<Int> {
+            fromFile++
+            input.readBytes()
+            return fromFileAnswer.also { if (it is Outcome.Ok) installed = it.value }
+        }
         override suspend fun remove() = Unit
     }
 
@@ -66,8 +72,61 @@ class FoodDbAutoInstallTest {
         }
     }
 
-    private fun auto(ops: Ops, wifi: Wifi, allowed: Boolean = true) =
-        FoodDbAutoInstall(ops, { allowed }, wifi, scope, retryDelayMs = 1)
+    private fun auto(ops: Ops, wifi: Wifi, allowed: Boolean = true, bundled: BundledFoodDb? = null) =
+        FoodDbAutoInstall(ops, { allowed }, wifi, scope, retryDelayMs = 1, bundled = bundled)
+
+    private class Bundled(override val version: Int) : BundledFoodDb {
+        var opens = 0
+        override fun open(): InputStream {
+            opens++
+            return byteArrayOf(0x1f, 0x8b.toByte()).inputStream()
+        }
+    }
+
+    @Test
+    fun bundledCopyInstallsWithoutNetworkEvenOffWifiOrTurnedOff() {
+        val ops = Ops()
+        val wifi = Wifi(on = false)
+        val a = auto(ops, wifi, allowed = false, bundled = Bundled(20261126))
+        await { a.ensure()?.join() }
+        assertEquals(AutoFoodDbState.Installed(20261126), a.state.value)
+        assertEquals(1, ops.fromFile)
+        assertEquals(0, ops.checks)
+        assertEquals(0, wifi.waits)
+    }
+
+    @Test
+    fun bundledCopySkippedWhenSameOrNewerDataIsInstalled() {
+        val b = Bundled(20261126)
+        val ops = Ops(installed = 20261201)
+        await { auto(ops, Wifi(true), bundled = b).ensure()?.join() }
+        assertEquals(0, b.opens)
+        assertEquals(0, ops.fromFile)
+        assertEquals(0, ops.checks)
+    }
+
+    @Test
+    fun olderInstalledDataIsQuietlyReplacedByTheBundledCopy() {
+        val ops = Ops(installed = 20261001)
+        val a = auto(ops, Wifi(true), bundled = Bundled(20261126))
+        await { a.ensure()?.join() }
+        assertEquals(1, ops.fromFile)
+        assertEquals(20261126, ops.installed)
+        assertEquals("no message for an upgrade", AutoFoodDbState.Idle, a.state.value)
+    }
+
+    @Test
+    fun aBrokenBundledCopyFallsBackToTheDownload() {
+        val ops = Ops().apply {
+            fromFileAnswer = Outcome.Fail(SwError.BadInput("no rows"))
+            checkAnswers += Outcome.Ok(UpdateCheck.Available(manifest))
+        }
+        val a = auto(ops, Wifi(true), bundled = Bundled(20261126))
+        await { a.ensure()?.join() }
+        assertEquals(1, ops.fromFile)
+        assertEquals(1, ops.installs)
+        assertEquals(AutoFoodDbState.Installed(20261122), a.state.value)
+    }
 
     private fun <T> await(block: suspend () -> T): T = runBlocking { withTimeout(5_000) { block() } }
 

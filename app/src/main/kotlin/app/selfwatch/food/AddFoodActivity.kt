@@ -228,6 +228,7 @@ class AddFoodActivity : SwActivity(), FoodLoggedListener {
             AutoFoodDbState.Idle -> null
             AutoFoodDbState.WaitingForWifi -> getString(R.string.fooddata_auto_wifi)
             AutoFoodDbState.Checking -> getString(R.string.fooddata_auto_checking)
+            AutoFoodDbState.Unpacking -> getString(R.string.fooddata_auto_unpacking)
             is AutoFoodDbState.Downloading -> {
                 val total = s.total?.takeIf { it > 0 }
                 if (total != null) {
@@ -250,7 +251,7 @@ class AddFoodActivity : SwActivity(), FoodLoggedListener {
         }
         dbStatus.text = text
         FoodViews.show(dbStatus, text != null)
-        val running = s == AutoFoodDbState.Checking || s is AutoFoodDbState.Downloading
+        val running = s == AutoFoodDbState.Checking || s == AutoFoodDbState.Unpacking || s is AutoFoodDbState.Downloading
         FoodViews.show(dbProgress, running)
         if (running) {
             val d = s as? AutoFoodDbState.Downloading

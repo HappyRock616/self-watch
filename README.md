@@ -52,7 +52,8 @@ Self Watch puts both halves in one place and keeps them there. The watch talks t
 - 🔍 Search foods, scan a barcode with the built-in camera (no pictures are saved), or re-log a recent food in one tap.
 - 🍽️ Custom foods, saved meals and recipes.
 - 🎯 Calories left for the day, with your activity added in.
-- 📴 Works with no internet at all; the food list can be loaded from a file.
+- 📚 A food list of about 266,000 foods, packaged products and restaurant meals is built into the app: no download.
+- 📴 Works with no internet at all.
 
 ### ⌚ Watch
 

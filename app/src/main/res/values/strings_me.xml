@@ -24,9 +24,9 @@
     <string-array name="privacy_promises">
         <item>No account, no ads, no analytics, no crash reports sent anywhere.</item>
         <item>Your health data stays on this phone unless you export it.</item>
-        <item>Nothing goes out unless its switch in the Privacy center is on. Only the food list, watch app requests, GPS help and this-phone requests start on.</item>
+        <item>Nothing goes out unless its switch in the Privacy center is on. Only food list updates, watch app requests, GPS help and this-phone requests start on.</item>
         <item>Every request is listed in Network activity: when, where, and how much.</item>
-        <item>Food data can be loaded from a file, so the internet can stay off completely.</item>
+        <item>The food list is built into the app, so the internet can stay off completely.</item>
     </string-array>
     <string name="privacy_switches_title">Internet switches</string>
     <string name="privacy_switches_help">Each switch says what it sends. Turn off anything you don\'t want; a blocked feature still works offline where it can.</string>
@@ -48,8 +48,8 @@
     <string name="privacy_perm_tap_settings">Tap to allow it in Android settings</string>
     <string name="privacy_perm_tap_revoke">Tap to change it in Android settings</string>
 
-    <string name="net_food_data">Food database download</string>
-    <string name="net_food_data_help">Downloads the food list from GitHub, on Wi-Fi only. Sends nothing about you, only the download request.</string>
+    <string name="net_food_data">Food list updates</string>
+    <string name="net_food_data_help">Checks GitHub for a newer food list when you ask in Me › Food data, on Wi-Fi only. The food list itself is built into the app. Sends nothing about you, only the download request.</string>
     <string name="net_open_food_facts">Barcode lookups</string>
     <string name="net_open_food_facts_help">Off until you turn it on. Sends a scanned barcode to Open Food Facts when the food list doesn\'t know it. Nothing else.</string>
     <string name="net_watch_app_web">Watch app web requests</string>
@@ -149,14 +149,14 @@
     <!-- Food data -->
     <string name="fooddata_title">Food database</string>
     <string name="fooddata_installed">Installed: version %1$s · %2$s</string>
-    <string name="fooddata_not_installed">Not installed. Search still finds your own foods and recipes.</string>
+    <string name="fooddata_not_installed">Not set up yet. It is built into the app and sets itself up the next time you open Add food. Search still finds your own foods and recipes.</string>
     <string name="fooddata_working">Working</string>
     <string name="fooddata_check">Check for update</string>
     <string name="fooddata_download">Download version %1$s (%2$s)</string>
     <string name="fooddata_load">Load from file</string>
     <string name="fooddata_remove">Remove</string>
     <string name="fooddata_remove_title">Remove the food database?</string>
-    <string name="fooddata_remove_message">Search will only find your own foods until you install it again. Your diary is not affected.</string>
+    <string name="fooddata_remove_message">Search will only find your own foods. The copy built into Self Watch is set up again the next time you open Add food. Your diary is not affected.</string>
     <string name="fooddata_wifi_note">Downloads only happen on Wi-Fi. Load from file works with the internet off.</string>
     <string name="fooddata_about_title">About the data</string>
     <string name="fooddata_about">A compact list of foods, packaged products and restaurant meals, searched on this phone. Nothing you search for leaves the phone.</string>
@@ -169,6 +169,7 @@
     <string name="fooddata_offline">Waiting for Wi-Fi</string>
     <string name="fooddata_failed">That didn\'t work (%1$s)</string>
     <string name="fooddata_auto_checking">Getting the food database ready…</string>
+    <string name="fooddata_auto_unpacking">Setting up the food database… This takes a few seconds, once.</string>
     <string name="fooddata_auto_progress">Downloading the food database… %1$d%%</string>
     <string name="fooddata_auto_progress_bytes">Downloading the food database… %1$s</string>
     <string name="fooddata_auto_wifi">The food database will download by itself on Wi-Fi. Your own foods work now.</string>
@@ -404,6 +405,5 @@
         <item>Health Connect: when you turn on Health Connect sync.</item>
     </string-array>
     <string name="onboarding_food_title">Food tracking</string>
-    <string name="onboarding_food_help">Log meals, water and fasting, and see calories in against calories out. The food database is optional: you can add it now on Wi-Fi, from a file, or later.</string>
-    <string name="onboarding_food_get">Get the food database</string>
+    <string name="onboarding_food_help">Log meals, water and fasting, and see calories in against calories out. The food database of about 266,000 foods is built in, with no download.</string>
 </resources>

@@ -8,7 +8,6 @@
 package app.selfwatch.onboarding
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -35,7 +34,6 @@ import app.selfwatch.food.FoodViews
 import app.selfwatch.food.WaterGlass
 import app.selfwatch.graph
 import app.selfwatch.food.cards.BurnSource
-import app.selfwatch.me.FoodDataActivity
 import app.selfwatch.me.WeightLossPlanner
 import app.selfwatch.me.GoalField
 import app.selfwatch.me.MeScreenActivity
@@ -423,7 +421,8 @@ class OnboardingActivity : MeScreenActivity() {
         sw.checked = s.foodEnabled
         sw.onChange = { vm.setFoodEnabled(it) }
         MeViews.add(column, sw)
-        MeViews.add(column, FoodViews.outlinedButton(this, getString(R.string.onboarding_food_get)) { startActivity(Intent(this, FoodDataActivity::class.java)) })
+        // The food database is built in: set it up now in the background so Add food is ready.
+        if (s.foodEnabled) graph.food.autoInstall.ensure()
         MeViews.add(column, MeViews.caption(this, getString(R.string.fooddata_attribution)))
     }
 

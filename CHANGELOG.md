@@ -2,6 +2,7 @@
 
 ## 0.0.6
 
+- The food database is built into the app: food search finds about 266,000 foods, packaged products and restaurant meals from the first time you open Add food, with no download and no Wi-Fi. It takes a few seconds to set up, once. Me › Food data can still check for newer food data.
 - GPS help works: the watch's weekly satellite file (about 66 KB) was just over the 64 KB web limit, so every download failed and the watch kept asking. GPS help now has its own 1 MB limit, like Gadgetbridge.
 - Weather: Devices → Weather lists the weather apps that work offline with Self Watch (Breezy Weather, QuickWeather, Tiny Weather Forecast Germany), shows which are installed, gives the steps for each and opens them. The Breezy steps now point to Settings → External modules → Send Gadgetbridge data.
 - Privacy center: a Weather (offline) section shows whether local weather is on, which app sends it and when the last forecast came.

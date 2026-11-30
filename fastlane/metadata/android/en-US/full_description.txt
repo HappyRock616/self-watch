@@ -25,7 +25,7 @@ No account. No cloud. No ads. No analytics. No Google Play Services.
 • Export as GPX, TCX or FIT
 
 <b>Food diary</b>
-• Offline food list of about 266,000 foods, packaged products and restaurant meals
+• Built-in food list of about 266,000 foods, packaged products and restaurant meals: no download, works offline
 • Search that finds the everyday food first, and barcode scanning (no pictures saved)
 • Daily balance: calories, protein, carbs, fat, fat types, fiber, sodium and added sugar
 • Vegan, vegetarian, gluten-free and allergen tags, with a warning when a food clashes with your diet
@@ -46,7 +46,7 @@ No account. No cloud. No ads. No analytics. No Google Play Services.
 • Optional Health Connect sync (Android 14+)
 
 <b>Privacy center</b>
-Every internet feature has its own switch, and every request is listed: when, where and how much. Only the food list download, GPS help for the watch and your watch apps' own web requests are on at the start; barcode lookups and everything else stay off until you turn them on.
+Every internet feature has its own switch, and every request is listed: when, where and how much. Only food list updates, GPS help for the watch and your watch apps' own web requests are on at the start; barcode lookups and everything else stay off until you turn them on.
 
 Tested with the vívoactive 5; other current Garmin watches are expected to work, and the app tells you when a model hasn't been verified yet.
 

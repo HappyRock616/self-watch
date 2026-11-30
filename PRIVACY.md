@@ -14,7 +14,7 @@ Every internet feature has its own switch in **Me › Privacy center**, and ever
 
 | Feature | What is sent | Default |
 |---|---|---|
-| Food database download | Nothing about you; downloads the food list (starts by itself the first time you add food) | On, Wi-Fi only |
+| Food list updates | Nothing about you; checks for and downloads a newer food list when you ask in Me › Food data (the food list itself is built into the app) | On, Wi-Fi only |
 | Barcode lookups | Only the barcode number, to Open Food Facts, when the food list doesn't have it | Off |
 | Watch app web requests | Whatever a Connect IQ app on your watch asks to fetch, to the address it asks for (Garmin servers stay blocked) | On |
 | Apps on this phone | Watch apps talking to apps on this phone (127.0.0.1); never leaves the phone | On |

@@ -13,6 +13,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import androidx.core.content.ContextCompat
+import app.selfwatch.R
 import app.selfwatch.data.shortText
 import app.selfwatch.food.install.UpdateCheck
 import app.selfwatch.model.log.SwLog
@@ -27,6 +28,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.io.InputStream
 import kotlin.coroutines.resume
 
 /** Where the automatic food database download is. */
@@ -39,6 +43,9 @@ sealed interface AutoFoodDbState {
 
     /** Fetching the manifest. */
     data object Checking : AutoFoodDbState
+
+    /** Unpacking the copy that ships inside the app (no network). */
+    data object Unpacking : AutoFoodDbState
 
     /** Downloading: bytes so far and the total when known. */
     data class Downloading(val done: Long, val total: Long?) : AutoFoodDbState
@@ -103,8 +110,44 @@ class AndroidWifiWaiter(ctx: Context) : WifiWaiter {
     }
 }
 
+/** The copy of foods.db shipped inside the app, so food search works without a download. */
+interface BundledFoodDb {
+    /** Its data version (`meta.data_version`); 0 or less when this build has none. */
+    val version: Int
+
+    /** Opens the file (plain or gzip), or null when this build has none. */
+    fun open(): InputStream?
+}
+
+/** [BundledFoodDb] from the app's assets (`fooddata/foods.db`, added at build time). */
+class AssetBundledFoodDb(ctx: Context) : BundledFoodDb {
+    private val app = ctx.applicationContext ?: ctx
+
+    override val version: Int = app.resources.getInteger(R.integer.bundled_food_data_version)
+
+    override fun open(): InputStream? = if (version <= 0) {
+        null
+    } else {
+        ASSETS.firstNotNullOfOrNull { name ->
+            try {
+                app.assets.open(name)
+            } catch (_: IOException) {
+                null
+            }
+        }.also { if (it == null) SwLog.w(TAG, "no bundled food database") }
+    }
+
+    private companion object {
+        const val TAG = "AssetBundledFoodDb"
+        // The build adds foods.db.gz; Android's packager unpacks .gz assets and stores them zip-compressed
+        // without the extension, so the APK holds foods.db. The .gz name is the fallback.
+        val ASSETS = listOf("fooddata/foods.db", "fooddata/foods.db.gz")
+    }
+}
+
 /**
- * Downloads foods.db by itself the first time food entry opens ([ensure]): only when it is not
+ * Installs the [bundled] foods.db the first time food entry opens ([ensure]), or when the app ships
+ * newer data than what is installed; this needs no network. Without a bundled copy it downloads foods.db by itself the first time food entry opens ([ensure]): only when it is not
  * installed and the Privacy center allows food data, through the same check/install path as Me ›
  * Food data ([FoodDataOps], Wi-Fi only). Off Wi-Fi it waits for Wi-Fi in [scope] (the app's food
  * scope, so leaving the screen doesn't stop it). It runs at most once per app run: a failure is shown
@@ -116,6 +159,7 @@ class FoodDbAutoInstall(
     private val wifi: WifiWaiter,
     private val scope: CoroutineScope,
     private val retryDelayMs: Long = RETRY_DELAY_MS,
+    private val bundled: BundledFoodDb? = null,
 ) {
     private val mutable = MutableStateFlow<AutoFoodDbState>(AutoFoodDbState.Idle)
 
@@ -141,6 +185,7 @@ class FoodDbAutoInstall(
     }
 
     private suspend fun run() {
+        if (installBundled()) return
         if (ops.installedVersion() != null || !allowed()) return
         repeat(MAX_TRIES) {
             if (!wifi.onWifi()) {
@@ -166,6 +211,31 @@ class FoodDbAutoInstall(
             }
         }
         finish(AutoFoodDbState.Failed(SwError.Offline.shortText()))
+    }
+
+    /**
+     * Installs the bundled copy when nothing is installed or the installed data is older. True when
+     * it did; false (nothing shown) to carry on with the download path.
+     */
+    private suspend fun installBundled(): Boolean {
+        val b = bundled ?: return false
+        if (b.version <= 0) return false
+        val installed = ops.installedVersion()
+        if (installed != null && installed >= b.version) return false
+        val input = withContext(kotlinx.coroutines.Dispatchers.IO) { b.open() } ?: return false
+        mutable.value = AutoFoodDbState.Unpacking
+        return when (val r = input.use { ops.installFrom(it) }) {
+            is Outcome.Ok -> {
+                // A first install says so once; a quiet upgrade of older data shows nothing.
+                finish(if (installed == null) AutoFoodDbState.Installed(r.value) else AutoFoodDbState.Idle)
+                true
+            }
+            is Outcome.Fail -> {
+                SwLog.w(TAG, "bundled food database not installed: ${r.error}")
+                mutable.value = AutoFoodDbState.Idle
+                false
+            }
+        }
     }
 
     /** One check and install; null when it should wait for Wi-Fi and try again. */

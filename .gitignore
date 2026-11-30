@@ -40,3 +40,9 @@ __pycache__/
 # food database build tools stay private (only check_foods.py is public)
 /tools/fooddb/*
 !/tools/fooddb/check_foods.py
+
+# bundled food database download cache (app/fooddata.properties)
+/.fooddata-cache/
+# saved signing passwords (tools/save-signing-password.ps1 keeps them in %LOCALAPPDATA%\SelfWatch; never here)
+signing-*.dat
+*.dat

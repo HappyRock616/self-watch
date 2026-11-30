@@ -24,7 +24,7 @@
     <string name="help_cards_body">Body, Activity and Food are stacks of cards. Tap a card to open its detail.\n\nUse ⋮ › Edit cards to show, hide and reorder cards, or start from a set that fits your main goal. Changes are saved at once.</string>
 
     <string name="help_food_title">Logging food</string>
-    <string name="help_food_body">Tap + on Body or Food.\n\n• Search food: type a name and tap the food.\n• Scan barcode: point the camera at the pack.\n• Quick add calories: when you only know the number.\n\nRecent foods are one tap away. The food database is optional; add it on Me › Food data. If you do not track food, turn it off in Me › Preferences.</string>
+    <string name="help_food_body">Tap + on Body or Food.\n\n• Search food: type a name and tap the food.\n• Scan barcode: point the camera at the pack.\n• Quick add calories: when you only know the number.\n\nRecent foods are one tap away. The food database is built in and set up the first time you open Add food. If you do not track food, turn it off in Me › Preferences.</string>
 
     <string name="help_data_title">Import, export and backups</string>
     <string name="help_data_body">Me › Data and backups brings your history in from export files and watch files (FIT, GPX, TCX), and exports your data as CSV, JSON or a full Self Watch backup.\n\nTurn on automatic backup to a folder you choose, so a new phone is never a fresh start. Activity › ⋮ › Export activities saves your workouts as GPX, FIT or TCX.</string>

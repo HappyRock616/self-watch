@@ -129,8 +129,11 @@ class FoodScreensTest {
     fun addFoodEmptyAndWithFoods() {
         val empty = Robolectric.buildActivity(AddFoodActivity::class.java, AddFoodActivity.intent(app, null, 1)).setup().get()
         waitFor("empty recent") { empty.shows("Foods you log show up here") }
-        // foods.db is missing and food data is allowed: the automatic download is queued (Robolectric has no Wi-Fi).
-        waitFor("food database queued for Wi-Fi") { empty.shows("The food database will download by itself on Wi-Fi") }
+        // foods.db is missing: the built-in copy is set up (or, without one in the test assets, the download is queued).
+        waitFor("food database set up or queued", { texts(empty.window.decorView).toString() }) {
+            empty.shows("Setting up the food database") || empty.shows("Food database ready") ||
+                empty.shows("The food database will download by itself on Wi-Fi")
+        }
         seed()
         val a = Robolectric.buildActivity(AddFoodActivity::class.java, AddFoodActivity.intent(app, null, 1)).setup().get()
         waitFor("recent row") { a.shows("Crisp apple") }

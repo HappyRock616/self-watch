@@ -25,6 +25,7 @@ import app.selfwatch.food.source.FoodsDbSource
 import app.selfwatch.food.source.MyFoodsSource
 import app.selfwatch.food.source.OffSource
 import app.selfwatch.me.AndroidWifiWaiter
+import app.selfwatch.me.AssetBundledFoodDb
 import app.selfwatch.me.FoodDataOps
 import app.selfwatch.me.FoodDbAutoInstall
 import app.selfwatch.model.log.SwLog
@@ -80,9 +81,9 @@ class FoodGraph internal constructor(
     /** Taken by every install or removal of foods.db (Me › Food data and the automatic download). */
     val installLock: Mutex = Mutex()
 
-    /** The automatic foods.db download started the first time food entry opens. */
+    /** Installs the bundled foods.db (or, without one, downloads it) the first time food entry opens. */
     val autoInstall: FoodDbAutoInstall by lazy {
-        FoodDbAutoInstall(FoodDataOps.of(installer, installLock), { firewall.allowed(NetFeature.FOOD_DATA) }, AndroidWifiWaiter(ctx), scope)
+        FoodDbAutoInstall(FoodDataOps.of(installer, installLock), { firewall.allowed(NetFeature.FOOD_DATA) }, AndroidWifiWaiter(ctx), scope, bundled = AssetBundledFoodDb(ctx))
     }
 
     /** The user's foods, recipes and history; recipes resolve with their computed nutrition. */
