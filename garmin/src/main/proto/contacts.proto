@@ -1,0 +1,56 @@
+// Copyright (C) 2026 Self Watch contributors
+//
+// This program is free software: you can redistribute it and/or modify it under the terms of the
+// GNU Affero General Public License as published by the Free Software Foundation, either version 3
+// of the License, or (at your option) any later version. See the LICENSE file.
+
+// Contacts on the watch: the body of the answer to the watch's contacts web request
+// (connectapi.garmin.com /device-gateway/usercontact/contacts), which is answered on the phone, never sent.
+// Field names unk* are as in the reference, which found them by observing Garmin Connect.
+// Ref: Gadgetbridge 160beab41 GBProtobufGenerator/src/main/proto/garmin/garmin_contacts.proto
+syntax = "proto2";
+
+package selfwatch.garmin.contacts;
+
+option java_package = "app.selfwatch.garmin.pb.proto";
+option java_outer_classname = "ContactsProto";
+
+message Response {
+    repeated Contact contact = 1;
+    optional Contact self = 2;
+}
+
+message Contact {
+    optional string id = 1;
+    optional string fullName = 2;
+    optional string firstName = 3;
+    optional string lastName = 4;
+    repeated Phone phone = 5;
+    optional string unk7 = 7;
+    optional uint32 unk8 = 8;
+    optional uint32 unk9 = 9;
+    optional uint32 unk10 = 10;
+    optional uint64 updateTime = 11;
+    optional uint32 unk12 = 12;
+    optional uint32 unk21 = 21;
+}
+
+message Phone {
+    optional string number = 1;
+    optional uint32 unk2 = 2;
+    optional uint32 unk3 = 3;
+    optional uint32 unk4 = 4;
+    optional uint32 unk5 = 5;
+    optional uint32 unk6 = 6;
+    optional uint32 unk7 = 7;
+    optional string unk8 = 8;
+    optional uint32 unk9 = 9;
+    optional string id = 10;
+    optional uint32 unk11 = 11;
+    repeated Unk12 unk12 = 12;
+}
+
+message Unk12 {
+    optional uint32 unk1 = 1;
+    optional uint32 unk2 = 2;
+}

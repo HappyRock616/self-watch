@@ -72,20 +72,21 @@ class MonitoringCarry {
  * - Minutes: steps, distance and kcal summed; activity type the last seen. Cycles of cycling (2) and
  *   swimming (5) are not counted as steps (they are pedal and stroke counts; the watch's daily steps
  *   leave them out).
- * - Intensity: a first mark only. The watch's credited minutes (`moderate_activity_minutes` 33,
- *   `vigorous_activity_minutes` 34) are marked as [IntensityLevel.MODERATE] / [IntensityLevel.VIGOROUS]
- *   on the minutes before the message; the raw movement level (field 24, bits 5–7) is kept only as 0
- *   (still) or 1 (moving). After ingest the service re-marks every minute from its heart-rate zone
- *   (`IntensityClassifier`: zone 2 and up), which is what the app counts.
+ * - Intensity minutes are the watch's own, as Garmin Connect and Gadgetbridge count them: each message's
+ *   credited minutes (`moderate_activity_minutes` 33, `vigorous_activity_minutes` 34, per message) are
+ *   marked as [IntensityLevel.MODERATE] / [IntensityLevel.VIGOROUS], one per minute, on the free minutes
+ *   before the message ([placeCredits]), so the marks add up to exactly what the watch credited. Nothing
+ *   re-marks them from heart rate. The raw movement level (field 24, bits 5–7) is kept only as 0 (still)
+ *   or 1 (moving) and never counts as intensity.
  * - Heart rate: the last value in each minute, one [app.selfwatch.model.health.MetricKind.HEART_RATE]
  *   sample stamped at the minute start.
  * - Resting metabolic rate (`monitoring_info` field 5, kcal per day): one
  *   [app.selfwatch.model.health.MetricKind.RESTING_KCAL] sample per local day, stamped at the start of
  *   the day the `monitoring_info` message falls on.
  * - VO2 max (`max_met_data`, mostly in metrics files): running or cycling, see [Vo2Max].
- * - Sleep stages (`sleep_level`): the watch puts the part of a night before a midnight sync in the
- *   monitoring file, not the sleep file; they become stage samples and one session for that piece
- *   (joined with the rest of the night when read, see `SleepDao.night`).
+ * - Sleep: the watch's sleep-start and sleep-stop events (`event` 74) become session pieces that join the
+ *   night when read (`SleepDao.night`), so a night started before a midnight sync begins when you fell asleep.
+ *   `sleep_level` markers here are not kept, as Gadgetbridge keeps sleep stages from sleep files only.
  * - Local midnight comes from [zone] if given, otherwise from the file's own local time offset
  *   (`monitoring_info.local_timestamp` − `timestamp`), otherwise UTC.
  */
@@ -135,11 +136,13 @@ object MonitoringDecoder {
         val metrics = MetricExtractor(deviceId)
         val minutes = TreeMap<Long, Bucket>()
         val credit = HashMap<Long, Int>()
+        val credits = ArrayList<Credit>()
+        var firstMinute: Long? = null
         val hr = TreeMap<Long, Int>()
         var refFit: Long? = null
         var offsetSec: Int? = null
         val restingKcal = ArrayList<Pair<Long, Int>>()
-        val sleep = TreeMap<Long, app.selfwatch.model.health.SleepStageSample>()
+        val sleepEvents = ArrayList<Pair<Long, Boolean>>()
 
         fun localDay(t: Long): Long {
             val off = if (zone != null) zone.rules.getOffset(Instant.ofEpochSecond(t)).totalSeconds else (offsetSec ?: 0)
@@ -156,7 +159,7 @@ object MonitoringDecoder {
             if (rec.ownTime) rec.tSec?.let { refFit = FitTime.fromEpoch(it) }
             if (metrics.accept(rec)) return@read
             when (rec.global) {
-                FitMsg.SLEEP_LEVEL -> SleepDecoder.stageOf(rec, deviceId)?.let { sleep[it.tSec] = it }
+                FitMsg.EVENT -> SleepDecoder.sleepEvent(rec)?.let { sleepEvents += it }
                 FitMsg.MONITORING_INFO -> {
                     noteOffset(rec.long(0), rec.long(F_TIMESTAMP))
                     val rmr = rec.int(F_RESTING_METABOLIC_RATE)
@@ -200,11 +203,8 @@ object MonitoringDecoder {
                     }
                     val minuteStart = Math.floorDiv(a, 60L) * 60
                     val b = minutes.getOrPut(minuteStart) { Bucket() }
-                    for (i in 0 until vigMin + modMin) {
-                        val level = if (i < vigMin) IntensityLevel.VIGOROUS else IntensityLevel.MODERATE
-                        val t = minuteStart - i * 60L
-                        if ((credit[t] ?: 0) < level) credit[t] = level
-                    }
+                    if (firstMinute == null || minuteStart < firstMinute!!) firstMinute = minuteStart
+                    if (vigMin + modMin > 0) credits += Credit(minuteStart, vigMin, modMin)
                     // Ref: Gadgetbridge 160beab41 service/devices/garmin/fit/FitImporter.java (cycles are cumulative per activity type; steps = raw cycles value, i.e. scaled cycles × 2, summed over types)
                     val curSteps = steps ?: steps16?.let { s16 -> c.steps + ((s16 - (c.steps and 0xFFFF)) and 0xFFFF) }
                     // Cycling and swimming cycles are pedal or stroke counts, not steps: the watch leaves them out of its daily steps.
@@ -232,6 +232,7 @@ object MonitoringDecoder {
                     }
                     metrics.addRestingKcal(start, kcal)
                 }
+                placeCredits(credits, firstMinute, credit)
                 for (t in credit.keys) minutes.getOrPut(t) { Bucket() }
                 val activity = minutes.map { (t, b) ->
                     ActivityMinute(
@@ -244,16 +245,41 @@ object MonitoringDecoder {
                         activityType = b.type,
                     )
                 }
-                val stages = sleep.values.toList()
                 Outcome.Ok(
                     IngestBatch(
                         key = null,
                         activity = activity,
                         metrics = metrics.result(),
-                        sleepStages = stages,
-                        sleepSessions = SleepDecoder.sessionFor(stages, deviceId, score = null),
+                        sleepSessions = SleepDecoder.piecesFromEvents(sleepEvents, deviceId, score = null),
                     ),
                 )
+            }
+        }
+    }
+
+    /** Minutes the watch credited in one monitoring message, ending at the minute [minuteStart]. */
+    private class Credit(val minuteStart: Long, val vigorous: Int, val moderate: Int)
+
+    /**
+     * Puts every credited minute on its own minute of this file, so the stored marks add up to exactly what
+     * the watch credited (moderate + 2 × vigorous, as Garmin Connect counts): each message's minutes go on the
+     * free minutes before it, vigorous first; never before the file's first message (those minutes belong to
+     * the previous file, and a row here would replace them), so what does not fit goes on the free minutes
+     * after it. Ref: Gadgetbridge 160beab41 FitImporter.java (moderate/vigorous_activity_minutes summed per
+     * message), GarminPaiSampleProvider.java (moderate + 2 × vigorous).
+     */
+    private fun placeCredits(credits: List<Credit>, firstMinute: Long?, credit: HashMap<Long, Int>) {
+        val floor = firstMinute ?: return
+        for (c in credits) {
+            repeat(c.vigorous + c.moderate) { i ->
+                val level = if (i < c.vigorous) IntensityLevel.VIGOROUS else IntensityLevel.MODERATE
+                var t = c.minuteStart
+                while (t >= floor && credit.containsKey(t)) t -= 60L
+                if (t < floor) {
+                    t = c.minuteStart + 60L
+                    while (credit.containsKey(t)) t += 60L
+                }
+                credit[t] = level
             }
         }
     }

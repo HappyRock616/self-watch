@@ -7,6 +7,10 @@
  */
 package app.selfwatch.watch
 
+import app.selfwatch.model.net.NetFeature
+import app.selfwatch.model.location.GeoFix
+import app.selfwatch.service.location.PhoneLocation
+import app.selfwatch.service.relay.WeatherStore
 import android.content.Context
 import app.selfwatch.ble.conn.BleConnection
 import app.selfwatch.ble.log.BleLog
@@ -30,6 +34,7 @@ import app.selfwatch.service.watchapps.WatchAppsStore
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import app.selfwatch.garmin.features.PhoneExtras
 import app.selfwatch.garmin.files.FitModuleDecoders
 import app.selfwatch.garmin.models.GarminModels
 import app.selfwatch.garmin.session.GarminConfig
@@ -55,6 +60,7 @@ import app.selfwatch.service.relay.CallControl
 import app.selfwatch.service.relay.FindPhoneAlert
 import app.selfwatch.service.relay.MusicControlRouter
 import app.selfwatch.service.relay.NotificationActionRouter
+import app.selfwatch.service.device.WatchLinkStatus
 import app.selfwatch.service.web.FileEphemerisStore
 import app.selfwatch.service.web.WebRequestRouter
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -200,6 +206,10 @@ class GarminDriverFactory(
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     /** End of the last successful sync (epoch seconds) for a device id, or null. */
     private val lastSyncSec: suspend (Long) -> Long? = { null },
+    /** Where a watch's location requests are answered from (the phone's location), by device id. */
+    private val location: (Long) -> app.selfwatch.model.location.WatchLocationSource = { app.selfwatch.model.location.WatchLocationSource.None },
+    /** Calendar events, quick replies and contacts the watch may ask for. */
+    private val extras: PhoneExtras = PhoneExtras.NONE,
 ) : DriverFactory {
 
     override fun create(info: DeviceInfo): WatchDriver = when (info.kind) {
@@ -233,7 +243,8 @@ class GarminDriverFactory(
     private fun garmin(info: DeviceInfo): GarminDriver {
         val firstKey = WatchSettings.firstConnectKey(info.address)
         // One GarminFeatures per driver, kept so the service can reach apps.refresh / appSettings.request.
-        val f = GarminFeatures(SystemClock)
+        // The phone's location for the watch, as Gadgetbridge gives it (falls back to the latest forecast's place).
+        val f = GarminFeatures(SystemClock, location = location(info.id), extras = extras)
         features[info.id] = f
         val carryKey = SettingKeys.deviceMonitorCarry(info.id)
         val decoders = FitModuleDecoders(zone(), savedCarry = { carries[info.id] }) { text ->
@@ -324,10 +335,26 @@ class WatchWiring(ctx: Context) {
     }
 
     /** Driver factory on `garmin.GarminDriver`. */
-    val driverFactory: GarminDriverFactory by lazy { GarminDriverFactory(db.settings, scope, { models }, lastSyncSec = { db.devices.lastSync(it) }) }
+    val driverFactory: GarminDriverFactory by lazy {
+        GarminDriverFactory(
+            db.settings,
+            scope,
+            { models },
+            lastSyncSec = { db.devices.lastSync(it) },
+            location = { id ->
+                // No permission or no fix yet: the latest forecast's place, so the watch still gets weather for it.
+                PhoneLocation(app, db.settings, id) {
+                    WeatherStore(db.settings).forecastPosition()?.let { p ->
+                        GeoFix(p.latitude, p.longitude, timeMs = p.tSec * 1000)
+                    }
+                }
+            },
+            extras = AndroidPhoneExtras(app, db.settings),
+        )
+    }
 
     /** The `:watch` process's own HTTP client (firewall and network log shared through the database). */
-    val http: Http by lazy { NetClient(app, Firewall(db.settings), NetworkLog(db)) }
+    val http: Http by lazy { NetClient(app, Firewall(db.settings), NetworkLog.lastUse(db.settings)) }
 
     /**
      * Where watch events go: find my phone, music buttons and notification actions (through the bound
@@ -342,7 +369,13 @@ class WatchWiring(ctx: Context) {
             call = CallControl(app),
             notificationAction = NotificationActionRouter(),
             appMessage = LinkHub.router(app),
-            webRequest = WebRequestRouter(http, scope, ephemerisStore = FileEphemerisStore(java.io.File(app.cacheDir, "gps-assist"))),
+            webRequest = WebRequestRouter(
+                http,
+                scope,
+                ephemerisStore = FileEphemerisStore(java.io.File(app.cacheDir, "gps-assist")),
+                gpsAssistAllowed = { Firewall(db.settings).allowed(NetFeature.GPS_ASSIST) },
+                onResult = { feature, ok -> WatchLinkStatus.webResult(db.settings, feature, ok, System.currentTimeMillis() / 1000) },
+            ),
             watchApps = WatchAppsStore(db, SystemClock, SideloadStore.forContext(app), { runCatching { Locale.getDefault().isO3Language }.getOrNull() }),
         )
     }

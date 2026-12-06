@@ -17,6 +17,7 @@ import app.selfwatch.model.health.BodyMeasure
 import app.selfwatch.model.health.DataSource
 import app.selfwatch.model.health.MetricKind
 import app.selfwatch.model.health.MetricSample
+import app.selfwatch.model.health.SleepMarkers
 import app.selfwatch.model.health.SleepSession
 import app.selfwatch.model.health.SleepStage
 import app.selfwatch.model.health.SleepStageSample
@@ -145,13 +146,17 @@ class SummaryBuilderTest : ServiceDbTest() {
         val day = Day(20261120)
         val start = at(day.plusDays(-1), 23)
         db.sleep.insertSession(SleepSession(dev, start, start + 8 * 3600, 85))
+        // Stored as the watch sends them: end markers (app.selfwatch.model.health.SleepMarkers).
         db.sleep.insertStages(
-            listOf(
-                SleepStageSample(dev, start, SleepStage.AWAKE),
-                SleepStageSample(dev, start + 1800, SleepStage.LIGHT),
-                SleepStageSample(dev, start + 3 * 3600, SleepStage.DEEP),
-                SleepStageSample(dev, start + 5 * 3600, SleepStage.AWAKE),
-                SleepStageSample(dev, start + 5 * 3600 + 600, SleepStage.REM),
+            SleepMarkers.fromStarts(
+                listOf(
+                    SleepStageSample(dev, start, SleepStage.AWAKE),
+                    SleepStageSample(dev, start + 1800, SleepStage.LIGHT),
+                    SleepStageSample(dev, start + 3 * 3600, SleepStage.DEEP),
+                    SleepStageSample(dev, start + 5 * 3600, SleepStage.AWAKE),
+                    SleepStageSample(dev, start + 5 * 3600 + 600, SleepStage.REM),
+                ),
+                start + 8 * 3600,
             ),
         )
         db.metrics.insert(

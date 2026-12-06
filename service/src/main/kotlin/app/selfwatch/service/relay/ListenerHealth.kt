@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.selfwatch.db.SettingKeys
 import app.selfwatch.db.SettingsStore
+import app.selfwatch.service.device.WatchLinkStatus
 import app.selfwatch.model.log.SwLog
 import app.selfwatch.service.R
 import app.selfwatch.service.notify.ServiceNotifications
@@ -64,6 +65,7 @@ public class ListenerHealth(
     /** Checks once and posts or clears the notification. */
     public suspend fun check(): ListenerCheck {
         val result = evaluate()
+        WatchLinkStatus.notificationCheck(settings, result, System.currentTimeMillis() / 1000)
         when (result) {
             ListenerCheck.ACCESS_LOST, ListenerCheck.NOT_BOUND -> post()
             ListenerCheck.OK, ListenerCheck.NOT_WANTED -> NotificationManagerCompat.from(ctx).cancel(ServiceNotifications.ID_FIX_IT)

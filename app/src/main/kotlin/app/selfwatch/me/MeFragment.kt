@@ -24,7 +24,7 @@ import app.selfwatch.ui.SwTheme
 import app.selfwatch.ui.components.ListRow
 import app.selfwatch.ui.components.SwCard
 
-/** Me: privacy summary card (requests today), then goals, profile, privacy, data, settings and about. */
+/** Me: privacy summary card, then goals, profile, privacy, data, settings and about. */
 class MeFragment : TabFragment(R.layout.fragment_me, R.menu.menu_me) {
 
     private val vm: MeViewModel by viewModels { MeViewModel.factory(requireContext().graph) }
@@ -40,7 +40,7 @@ class MeFragment : TabFragment(R.layout.fragment_me, R.menu.menu_me) {
         }
         row(R.id.row_goals) { Nav.open(this, GoalsFragment()) }
         row(R.id.row_profile) { Nav.open(this, ProfileFragment()) }
-        // One row per screen (no duplicates): Network activity and Permissions are in the Privacy center card above;
+        // One row per screen (no duplicates): Permissions are in the Privacy center card above;
         // Health Connect is in Data and backups; appearance is in Preferences; watch connection is in Devices.
         row(R.id.row_settings) { open(SettingsActivity::class.java) }
         row(R.id.row_data) { open(DataActivity::class.java) }
@@ -51,10 +51,8 @@ class MeFragment : TabFragment(R.layout.fragment_me, R.menu.menu_me) {
         collectWhileStarted(vm.appearance) { a ->
             prefsRow.trailing = getString(R.string.appearance_summary, getString(nightLabel(a.night)), getString(themeLabel(a.theme)))
         }
-        collectWhileStarted(vm.requests) { r ->
-            requests.text = requestsText(r)
-            privacy.contentDescription = getString(R.string.me_privacy_center) + ". " + requests.text + ". " + getString(R.string.me_privacy_summary)
-        }
+        requests.text = getString(R.string.me_privacy_line)
+        privacy.contentDescription = getString(R.string.me_privacy_center) + ". " + requests.text + ". " + getString(R.string.me_privacy_summary)
     }
 
     override fun onMenuItem(item: MenuItem): Boolean = when (item.itemId) {
@@ -69,7 +67,6 @@ class MeFragment : TabFragment(R.layout.fragment_me, R.menu.menu_me) {
         else -> false
     }
 
-    private fun requestsText(r: RequestsToday): String = PrivacyActivity.requestsText(requireContext(), r)
 
     private fun open(cls: Class<out Activity>) {
         startActivity(Intent(requireContext(), cls))

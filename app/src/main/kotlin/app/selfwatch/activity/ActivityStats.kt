@@ -42,8 +42,8 @@ data class DayIntensity(val moderateMin: Int, val vigorousMin: Int) {
 /**
  * Intensity minutes and active days (catalogue C10 and C15).
  *
- * Intensity minutes follow ACSM (`IntensityClassifier`): 2 marks a moderate minute (40–59% of heart-rate
- * reserve), 3 a vigorous one (60% and up); 0 and 1 are still and moving. A minute recorded by two
+ * Intensity minutes are the watch's own, as Garmin Connect counts them: 2 marks a minute the watch credited
+ * as moderate, 3 one it credited as vigorous (counts 2); 0 and 1 are still and moving and never count. A minute recorded by two
  * watches counts once, at the higher intensity. The weekly target is the user's active-minutes goal
  * (minutes per week, default 300; [ActivityGoals]); WHO 2020's minimum of 150 is shown as a note.
  */

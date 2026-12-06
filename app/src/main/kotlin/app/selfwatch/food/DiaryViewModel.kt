@@ -114,12 +114,10 @@ sealed interface DiaryEvent {
 
 /**
  * Food diary view model: the chosen day's meals with "copy yesterday" offers, water, the running fast
- * and the energy budget. The [backend] (and so the food graph) is only asked for when food tracking is
- * on.
+ * and the energy budget. Food tracking is always on (the food database ships with the app).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DiaryViewModel(
-    foodEnabled: Flow<Boolean>,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val backendProvider: () -> FoodBackend,
 ) : ViewModel() {
@@ -132,11 +130,7 @@ class DiaryViewModel(
     val events: Flow<DiaryEvent> = eventChannel.receiveAsFlow()
 
     /** Screen state. */
-    val state: StateFlow<DiaryUiState> = foodEnabled
-        .catch { emit(true) }
-        .flatMapLatest { enabled ->
-            if (!enabled) flowOf(DiaryUiState(enabled = false)) else dayState()
-        }
+    val state: StateFlow<DiaryUiState> = dayState()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), DiaryUiState())
 
     private fun dayState(): Flow<DiaryUiState> = selectedDay.flatMapLatest { chosen ->
@@ -365,9 +359,7 @@ class DiaryViewModel(
         /** Builds the view model from [graph]. */
         fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                DiaryViewModel(
-                    graph.settings.observe(SettingKeys.FOOD_ENABLED).map { it?.toBooleanStrictOrNull() ?: true },
-                ) { GraphFoodBackend(graph.food) }
+                DiaryViewModel { GraphFoodBackend(graph.food) }
             }
         }
     }

@@ -25,21 +25,15 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-/** Shell state: the selected tab (kept across process death) and whether food tracking is on. */
+/** Shell state: the selected tab (kept across process death). Food tracking is always on. */
 class MainViewModel(
     private val saved: SavedStateHandle,
-    foodEnabled: Flow<Boolean>,
 ) : ViewModel() {
 
     private val tabFlow = MutableStateFlow(saved.get<String>(KEY_TAB)?.let(::tabOrNull) ?: Tab.BODY)
 
     /** The selected tab. */
     val tab: StateFlow<Tab> = tabFlow.asStateFlow()
-
-    /** Food tracking switch (on until the setting is read). */
-    val foodEnabled: StateFlow<Boolean> = foodEnabled
-        .catch { emit(true) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), true)
 
     /** Selects [tab]. */
     fun select(tab: Tab) {
@@ -57,10 +51,7 @@ class MainViewModel(
         /** Builds the view model from [graph]. */
         fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                MainViewModel(
-                    createSavedStateHandle(),
-                    graph.settings.observe(SettingKeys.FOOD_ENABLED).map { it?.toBooleanStrictOrNull() ?: true },
-                )
+                MainViewModel(createSavedStateHandle())
             }
         }
     }

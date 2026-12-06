@@ -33,6 +33,7 @@
     <string name="chart_scrub_values">%1$s · %2$s</string>
     <string name="series_hr">Heart rate</string>
     <string name="series_resting_hr">Resting HR</string>
+    <string name="series_sleep">Sleep</string>
     <string name="series_breathing">Breathing</string>
     <string name="series_spo2">SpO2</string>
     <string name="series_temp">Skin temp</string>
@@ -112,7 +113,7 @@
     <string name="weight_goal">goal</string>
     <string name="weight_bmi">BMI</string>
     <string name="weight_entries">History</string>
-    <string name="weight_chart">Weight, calories and activity</string>
+    <string name="weight_chart">Weight trend</string>
     <string name="weight_set_goal">Set weight goal</string>
     <string name="weight_goal_note">The new goal applies from today; earlier days keep the goal they had.</string>
     <string name="weight_goal_since">Goal %1$s since %2$s</string>
@@ -136,7 +137,7 @@
 
     <!-- Heart -->
     <string name="heart_title">Heart</string>
-    <string name="heart_empty">No heart data for this period yet. It arrives with every watch sync.</string>
+    <string name="heart_empty">No heart data yet. It arrives with every watch sync.</string>
     <string name="heart_min">min</string>
     <string name="heart_max">max</string>
     <string name="heart_stress">stress</string>

@@ -17,6 +17,8 @@ import app.selfwatch.interop.jobs.AutoJobs
 import app.selfwatch.log.FileLogSink
 import app.selfwatch.log.LogSinks
 import app.selfwatch.model.log.SwLog
+import app.selfwatch.model.time.Day
+import app.selfwatch.model.time.DayRange
 import app.selfwatch.model.time.SystemClock
 import app.selfwatch.service.health.HrZoneStore
 import app.selfwatch.service.health.StepAutoGoal
@@ -98,6 +100,12 @@ class SelfWatchApp : Application(), WatchServiceHost {
 object AppStartup {
     private const val TAG = "AppStartup"
 
+    /** Set once the sleep minutes were counted again with stages read as end markers (0.0.7). */
+    private const val SLEEP_RECOUNT_KEY = "sleep.recount_end_markers"
+
+    /** How far back the one-time sleep recount reaches. */
+    private const val SLEEP_RECOUNT_DAYS = 730
+
     /**
      * Installs the log sink for [role]; in the main process only, applies the theme (dark at once, then
      * the saved Appearance setting) using the graph from [graph]. Other processes never call [graph].
@@ -113,11 +121,36 @@ object AppStartup {
             watchAppearance(g, scope)
             migrateGoals(g, scope)
             repairStepsOnce(g, scope)
+            recountSleepOnce(g, scope)
             applyZonesOnce(g, scope)
             wireAutoJobs(ctx.applicationContext, g, scope)
         }
+        housekeeping(ctx.applicationContext, role, scope)
         return file
     }
+
+    /**
+     * Old logs, captures and log zips go at start ([LogJanitor]); the long-lived watch process also tidies once a day.
+     */
+    private fun housekeeping(ctx: Context, role: ProcessRole, scope: CoroutineScope) {
+        // Not in unit tests: they reset the database between tests, and a background cleanup would race with that.
+        if (android.os.Build.FINGERPRINT == "robolectric") return
+        scope.launch(Dispatchers.IO) {
+            try {
+                do {
+                    app.selfwatch.log.LogJanitor.run(ctx)
+                    if (role != ProcessRole.WATCH) break
+                    kotlinx.coroutines.delay(HOUSEKEEPING_EVERY_MS)
+                } while (true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SwLog.w(TAG, "housekeeping failed", e)
+            }
+        }
+    }
+
+    private const val HOUSEKEEPING_EVERY_MS = 24L * 3_600_000L
 
     /**
      * Automatic backup and GPX export (WP-12): gives [AutoJobs] the Keystore-held passphrase (read only
@@ -151,6 +184,33 @@ object AppStartup {
                 throw e
             } catch (e: RuntimeException) {
                 SwLog.e(TAG, "goal migration failed", e)
+            }
+        }
+    }
+
+    /**
+     * Once: the day summaries' sleep minutes are counted again with the stages read as the watch means them (each
+     * stored marker ends its stage, [app.selfwatch.model.health.SleepMarkers]); before 0.0.7 a normal night could show
+     * about half its length. The stored markers are unchanged, so every night reads right as soon as this runs.
+     */
+    private fun recountSleepOnce(g: AppGraph, scope: CoroutineScope) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (g.db.settings.getBool(SLEEP_RECOUNT_KEY)) return@withContext
+                    val zone = java.time.ZoneId.systemDefault()
+                    val today = Day.of(System.currentTimeMillis() / 1000, zone)
+                    val days = g.db.sleep.sessions(DayRange(today.plusDays(-SLEEP_RECOUNT_DAYS), today), zone)
+                        .map { Day.of(it.endSec, zone) }
+                        .toSet()
+                    if (days.isNotEmpty()) SummaryBuilder(g.db, SystemClock).refresh(days)
+                    g.db.settings.set(SLEEP_RECOUNT_KEY, "true")
+                    SwLog.i(TAG, "sleep recounted on ${days.size} day(s)")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RuntimeException) {
+                SwLog.e(TAG, "sleep recount failed", e)
             }
         }
     }

@@ -119,18 +119,20 @@
     <string name="body_comp_caption">Weekly protein for your body weight; the dashed line is %1$s. Protein helps most alongside strength training. Read the measurement over months, not days.</string>
 
     <!-- O6: intensity minutes and resting heart rate (Heart screen) -->
-    <string name="heart_trend_title">Intensity minutes and resting heart rate</string>
+    <string name="heart_trend_title">Intensity minutes</string>
     <string name="heart_trend_layer_intensity">Intensity minutes (weekly)</string>
     <string name="heart_trend_layer_resting">Resting HR, 4-week average</string>
-    <string name="heart_trend_caption">About six months. Vigorous minutes count double. Resting heart rate tends to drift down over four or more weeks of regular activity.</string>
-    <string name="heart_trend_empty">This chart fills in as your watch records activity and resting heart rate.</string>
+    <string name="heart_trend_caption">Per week, about six months. Vigorous minutes count double.</string>
+    <string name="heart_trend_empty">Fills in as your watch records activity.</string>
+    <string name="intensity_chart_title">Intensity minutes</string>
+    <string name="intensity_chart_caption">Per week. Vigorous minutes count double.</string>
 
     <!-- O7: body signals screen -->
     <string name="signals_title">Body signals</string>
-    <string name="signals_chart_title">Against your usual</string>
+    <string name="signals_chart_title">Vs. your usual</string>
     <string name="signals_layer_band">Usual range</string>
-    <string name="signals_caption">Each line shows how far a signal is from your usual (the 28 nights before); the band is your usual range. Skin temperature also rises in parts of the menstrual cycle. Not medical advice.</string>
-    <string name="signals_empty">Body signals show here after about a week of nights with your watch on.</string>
+    <string name="signals_caption">Distance from your usual (28 nights before). Band = usual range. Not medical advice.</string>
+    <string name="signals_empty">Body signals show here after about two weeks of nights with your watch on.</string>
 
     <!-- Heart rate now (HeartRateNowCard) -->
     <string name="card_heart_rate_now">Heart rate</string>

@@ -26,7 +26,6 @@ import app.selfwatch.model.health.ActivityMinute
 import app.selfwatch.model.health.MetricKind
 import app.selfwatch.model.health.MetricSample
 import app.selfwatch.model.health.SleepSession
-import app.selfwatch.model.health.SleepStage
 import app.selfwatch.model.result.Outcome
 import app.selfwatch.model.result.valueOrNull
 import app.selfwatch.model.time.Day
@@ -59,19 +58,21 @@ class MonitoringDecoderTest {
     private fun List<ActivityMinute>.at(t: Long) = single { it.tSec == t }
 
     /**
-     * The part of a night before a midnight sync comes in the monitoring file (Pixel 8, 2026-11-26):
-     * its `sleep_level` messages become stages and one session for that piece.
+     * A night started before a midnight sync: the monitoring file carries the watch's sleep-start event, which
+     * becomes a zero-length piece that sets the night's start when the pieces are joined. Its `sleep_level`
+     * markers are not kept, as Gadgetbridge keeps sleep stages from sleep files only.
      */
     @Test
-    fun sleepLevelsInAMonitoringFileAreKept() {
+    fun aMonitoringFileGivesTheSleepStartEventNotStages() {
         val t0 = Synth.T0
         val b = fit {
             define(1, FitMsg.SLEEP_LEVEL, listOf(FieldDef(253, 4, UINT32), FieldDef(0, 1, ENUM)))
             listOf(2, 3, 2).forEachIndexed { i, v -> data(1, listOf(ft(t0 + i * 60L), v)) }
+            msg(2, FitMsg.EVENT, F(253, UINT32, ft(t0 - 600)), F(0, ENUM, 74), F(1, ENUM, 0))
         }
         val batch = decode(b)
-        assertEquals(listOf(SleepStage.LIGHT, SleepStage.DEEP, SleepStage.LIGHT), batch.sleepStages.map { it.stage })
-        assertEquals(listOf(SleepSession(batch.sleepStages.first().deviceId, t0, t0 + 180, null)), batch.sleepSessions)
+        assertTrue(batch.sleepStages.isEmpty())
+        assertEquals(listOf(SleepSession(dev, t0 - 600, t0 - 600, null)), batch.sleepSessions)
     }
 
     @Test
@@ -120,6 +121,69 @@ class MonitoringDecoderTest {
         assertEquals(800, a.at(t0 + 540).steps)
         assertEquals(0, a.at(t0 + 420).steps)
         assertEquals(3, a.count { it.intensity >= IntensityLevel.MODERATE })
+    }
+
+    /** Monitoring record with heart rate and the watch's credited minutes: time, steps, hr, moderate, vigorous. */
+    private fun FitWriter.creditDef() = define(
+        4, FitMsg.MONITORING,
+        listOf(FieldDef(253, 4, UINT32), FieldDef(3, 4, UINT32), FieldDef(27, 1, UINT8), FieldDef(33, 2, UINT16), FieldDef(34, 2, UINT16)),
+    )
+
+    /** Intensity minutes as Garmin Connect counts them: moderate 1, vigorous 2. */
+    private fun List<ActivityMinute>.weighted() =
+        sumOf { if (it.intensity >= IntensityLevel.VIGOROUS) 2L else if (it.intensity == IntensityLevel.MODERATE) 1L else 0L }
+
+    /** An office day: a raised heart rate (up to 125 bpm) at the desk and some steps, nothing credited: zero. */
+    @Test
+    fun anOfficeDayWithARaisedHeartRateHasNoIntensityMinutes() {
+        val b = fit {
+            creditDef()
+            var steps = 0L
+            for (m in 1..480) {
+                steps += if (m % 30 == 0) 40 else 0
+                data(4, listOf(ft(t0 + m * 60L), steps, 85 + (m % 41), null, null))
+            }
+        }
+        assertEquals(0L, decode(b, ZoneOffset.UTC).activity.weighted())
+    }
+
+    /** A 30-minute brisk walk credited as 30 moderate minutes counts 30; a 20-minute run credited vigorous counts 40. */
+    @Test
+    fun walksAndRunsCountWhatTheWatchCredited() {
+        val walk = fit {
+            creditDef()
+            data(4, listOf(ft(t0 + 60), 10L, 80, null, null))
+            // The watch reports in steps: 10 minutes credited at each of three messages.
+            data(4, listOf(ft(t0 + 660), 1200L, 112, 10, null))
+            data(4, listOf(ft(t0 + 1260), 2400L, 115, 10, null))
+            data(4, listOf(ft(t0 + 1860), 3600L, 114, 10, null))
+        }
+        assertEquals(30L, decode(walk, ZoneOffset.UTC).activity.weighted())
+        val run = fit {
+            creditDef()
+            data(4, listOf(ft(t0 + 60), 10L, 90, null, null))
+            data(4, listOf(ft(t0 + 1260), 3000L, 160, null, 20))
+        }
+        val a = decode(run, ZoneOffset.UTC).activity
+        assertEquals(20, a.count { it.intensity == IntensityLevel.VIGOROUS })
+        assertEquals(40L, a.weighted())
+    }
+
+    /**
+     * Credits close together used to land on the same minutes and get lost (5 + 5 counted 6); every credited
+     * minute now gets its own minute, and none goes before the file's first message (that minute belongs to the
+     * previous file, whose row would be replaced).
+     */
+    @Test
+    fun creditsCloseTogetherAreAllKeptAndStayInsideTheFile() {
+        val b = fit {
+            creditDef()
+            data(4, listOf(ft(t0 + 120), 100L, 120, 5, null))
+            data(4, listOf(ft(t0 + 180), 200L, 125, 5, null))
+        }
+        val a = decode(b, ZoneOffset.UTC).activity
+        assertEquals(10L, a.weighted())
+        assertTrue(a.filter { it.intensity >= IntensityLevel.MODERATE }.all { it.tSec >= t0 + 60 })
     }
 
     @Test

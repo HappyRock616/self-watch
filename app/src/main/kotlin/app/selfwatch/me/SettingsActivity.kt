@@ -16,7 +16,7 @@ import app.selfwatch.ui.SwTheme
 import app.selfwatch.ui.components.ThemeSwatch
 
 /**
- * Preferences (C20): the user's own choices, not tied to a watch: food tracking, units, light/dark and color
+ * Preferences (C20): the user's own choices, not tied to a watch: units, light/dark and color
  * theme. Watch connection (always connected or sync only, and how often) and the debug Bluetooth capture live
  * in Devices > Watch settings, so nothing is set in two places.
  */
@@ -27,11 +27,6 @@ class SettingsActivity : MeScreenActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen(R.string.me_preferences)
-
-        val food = MeViews.card(column, getString(R.string.settings_food))
-        val foodSwitch = SwitchRow(this, getString(R.string.settings_food_tracking), getString(R.string.settings_food_tracking_help))
-        foodSwitch.onChange = { vm.setFoodEnabled(it) }
-        MeViews.add(food.content, foodSwitch, gap = false)
 
         val units = MeViews.card(column, getString(R.string.settings_units))
         val unitsRow = MeViews.row(units.content, getString(R.string.settings_units)) {
@@ -56,7 +51,6 @@ class SettingsActivity : MeScreenActivity() {
         }
 
         collect(vm.state) { s ->
-            foodSwitch.checked = s.foodEnabled
             unitsRow.trailing = unitsLabel(s.units)
             theme.trailing = getString(MeFragment.nightLabel(s.appearance.night))
             colorRow.trailing = getString(MeFragment.themeLabel(s.appearance.theme))

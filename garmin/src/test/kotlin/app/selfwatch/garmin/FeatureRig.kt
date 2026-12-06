@@ -84,6 +84,7 @@ class FeatureRig(
             responder: ((ByteArray) -> ByteArray?)? = null,
             config: GarminConfig = GarminConfig(syncOnConnect = false),
             withWatchAppService: Boolean = false,
+            extras: app.selfwatch.garmin.features.PhoneExtras = app.selfwatch.garmin.features.PhoneExtras.NONE,
             block: suspend TestScope.(FeatureRig) -> Unit,
         ) {
             val port = FakeBlePort(maxWrite = 64)
@@ -94,7 +95,7 @@ class FeatureRig(
             watch.protobufResponder = responder
             watch.start()
             val clock = FakeClock(T0)
-            val features = GarminFeatures(clock, webResponseTimeoutMs = webTimeoutMs)
+            val features = GarminFeatures(clock, webResponseTimeoutMs = webTimeoutMs, extras = extras)
             val grabber = Grabber()
             val driver = GarminDriver(7, config, clock, null, FakeDecoders(), EmptyCoroutineContext, listOf(grabber) + features.handlers)
             val sink = RecordingHealthSink()

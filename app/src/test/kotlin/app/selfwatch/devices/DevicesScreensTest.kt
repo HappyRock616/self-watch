@@ -25,10 +25,14 @@ import app.selfwatch.model.device.SupportTier
 import app.selfwatch.model.watch.Alarm
 import app.selfwatch.service.device.AlarmSettings
 import app.selfwatch.service.device.WatchStatus
+import app.selfwatch.model.result.SwError
+import app.selfwatch.model.watch.WatchAsk
+import app.selfwatch.service.device.WatchLinkStatus
 import app.selfwatch.shell.MainActivity
 import app.selfwatch.shell.Tab
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -106,6 +110,9 @@ class DevicesScreensTest {
         assertTrue(a.shows("Watch app: Calories field"))
         a.open(AlarmsFragment(), "Weekends")
         a.open(WatchSettingsFragment(), "Find my watch")
+        // No location permission yet: an Allow button, not "turn the switch off and on".
+        MeTestSupport.waitFor("allow location") { a.shows("Allow location") }
+        assertFalse(a.shows("Turn the switch off and on"))
         // Wait for this screen's own text: "goal" also appears on the Body tab behind it.
         a.open(WatchAppSettingsFragment.newInstance(id, appUuid, "Calories field"), "this app has no settings file")
         assertTrue(a.shows("Values as stored on the watch"))
@@ -121,6 +128,50 @@ class DevicesScreensTest {
         assertTrue(a.shows("Watch apps"))
         assertFalse(a.shows("Weather on watch"))
         assertFalse(a.shows("Calls"))
+    }
+
+    @Test
+    fun devicesTabShowsWatchStatusLights() {
+        sampleData()
+        val now = System.currentTimeMillis() / 1000
+        runBlocking {
+            val settings = app.graph.db.settings
+            settings.setBool(SettingKeys.WEATHER_ENABLED, true)
+            WatchLinkStatus.weatherReceived(settings, now - 120)
+            WatchLinkStatus.watchAsked(settings, WatchAsk.WEATHER, true, "forecast", now - 60)
+            WatchLinkStatus.syncFinished(settings, SwError.Timeout("sync"), now - 30)
+        }
+        // Bluetooth on (Robolectric starts with it off, which would show Bluetooth and sync as Off).
+        val bm = app.getSystemService(android.bluetooth.BluetoothManager::class.java)
+        org.robolectric.Shadows.shadowOf(bm.adapter).setEnabled(true)
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.BLUETOOTH_CONNECT)
+        val a = main()
+        a.select(Tab.DEVICES)
+        MeTestSupport.waitFor("watch status", { texts(a.window.decorView).joinToString(" | ") }) {
+            a.shows("Watch status") && a.shows("Forecast")
+        }
+        // The card shows only a few words per light; the sentence and the fix button wait behind a tap.
+        assertTrue(a.shows("Sync failed"))
+        assertTrue(a.shows("Watch internet"))
+        assertTrue(a.shows("Location"))
+        assertFalse(a.shows("The last sync didn't finish"))
+        // "Sync now" is also the watch card's own button, so count it.
+        fun syncNowButtons() = texts(a.window.decorView).count { it == "Sync now" }
+        val before = syncNowButtons()
+        val syncRow = rowFor(a.window.decorView, "Sync:")!!
+        syncRow.performClick()
+        assertTrue(a.shows("The last sync didn't finish"))
+        assertEquals(before + 1, syncNowButtons())
+        // No error codes or internal names on screen.
+        assertFalse(a.shows("Timeout("))
+        assertFalse(a.shows("TIMEOUT"))
+    }
+
+    /** The status row whose spoken text starts with [prefix] ("Sync:"). */
+    private fun rowFor(v: View, prefix: String): View? {
+        if (v.contentDescription?.toString()?.startsWith(prefix) == true) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) rowFor(v.getChildAt(i), prefix)?.let { return it }
+        return null
     }
 
     @Test

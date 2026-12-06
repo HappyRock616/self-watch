@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watch status light dots (WatchStatusCard). The level is also in the text, so color is never the only cue. -->
+<resources>
+    <color name="ws_green">#2E7D32</color>
+    <color name="ws_yellow">#E0A100</color>
+    <color name="ws_red">#C62828</color>
+    <color name="ws_off">#9AA0A6</color>
+</resources>

@@ -313,6 +313,8 @@ data class HeartDay(
     val restingHr: Int?,
     val hrvMs: Int?,
     val stress: Int?,
+    /** Minutes asleep the night that ended on [day] (as recorded; null without a night). */
+    val sleepMin: Int? = null,
 )
 
 /** Heart detail state. */
@@ -333,7 +335,7 @@ data class HeartUiState(
     val isEmpty: Boolean get() = if (range == PeriodRange.SINGLE) {
         hr.size == 0 && hrv.size == 0 && stress.size == 0
     } else {
-        days.none { it.maxHr != null || it.restingHr != null || it.hrvMs != null || it.stress != null }
+        days.none { it.maxHr != null || it.restingHr != null || it.hrvMs != null || it.stress != null || it.sleepMin != null }
     }
 }
 
@@ -349,8 +351,11 @@ class HeartViewModel(db: SelfWatchDb, clock: Clock) :
         val hr = db.metrics.dailyStats(MetricKind.HEART_RATE, days, zone, minValue = HeartCardMath.MIN_BPM).associateBy { it.day }
         val stress = db.metrics.dailyStats(MetricKind.STRESS, days, zone).associateBy { it.day }
         val sums = db.summaries.days(days).associateBy { it.day }
+        // Resting heart rate from the same place as the Resting HR card: the day summary, else the watch's own
+        // daily resting reading (the summary alone was often empty, so the line never showed).
+        val resting = BodyTrendLoader(db, clock).restingByDay(days)
         val list = days.days().map { d ->
-            HeartDay(d, hr[d]?.min, hr[d]?.max, sums[d]?.restingHr, sums[d]?.hrvAvgMs, stress[d]?.avg)
+            HeartDay(d, hr[d]?.min, hr[d]?.max, resting[d], sums[d]?.hrvAvgMs, stress[d]?.avg, sums[d]?.sleepMin?.takeIf { it > 0 })
         }
         return HeartUiState(range, day, canGoNext, days = list, loading = false)
     }
@@ -368,6 +373,8 @@ class HeartViewModel(db: SelfWatchDb, clock: Clock) :
         /** The single-day view of [day] (the Day view and the Heart chart card). */
         suspend fun loadDay(db: SelfWatchDb, day: Day, zone: ZoneId, canGoNext: Boolean = false): HeartUiState {
             val r = day.toTimeRange(zone)
+            val resting = db.summaries.day(day)?.restingHr
+                ?: db.metrics.dailyStats(MetricKind.RESTING_HR, DayRange(day, day), zone).firstOrNull()?.min
             return HeartUiState(
                 range = PeriodRange.SINGLE,
                 day = day,
@@ -375,7 +382,7 @@ class HeartViewModel(db: SelfWatchDb, clock: Clock) :
                 hr = Series.of(db.metrics.series(MetricKind.HEART_RATE, r).filter { it.value > 0 }),
                 hrv = Series.of(db.metrics.series(MetricKind.HRV_RMSSD, TimeRange(r.startSec - NIGHT_LEAD_SEC, r.endSec))),
                 stress = Series.of(db.metrics.series(MetricKind.STRESS, r).filter { it.value in 0..100 }),
-                restingHr = db.summaries.day(day)?.restingHr,
+                restingHr = resting,
                 loading = false,
             )
         }

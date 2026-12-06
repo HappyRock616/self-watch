@@ -31,7 +31,8 @@ public enum class SkipReason { DISABLED, OWN_PACKAGE, ONGOING, GROUP_SUMMARY, DE
 
 /**
  * The relay filter (WP-07): skips ongoing notifications, group summaries, Self Watch's own
- * notifications, apps in `notify.apps_denied`, notifications with neither title nor text, and the
+ * notifications, apps that don't send ([NotificationApps.sends]: denied, or neither allowed nor a communication
+ * app), notifications with neither title nor text, and the
  * same key with the same text again within [duplicateWindowMs] (apps often re-post unchanged).
  *
  * Not thread-safe; [NotificationRelay] calls it from one coroutine at a time.
@@ -44,12 +45,12 @@ public class NotificationFilter(
     private val recent = LinkedHashMap<String, Pair<Int, Long>>()
 
     /** Null when [n] should be relayed (and remembers it for duplicate checks), else why not. */
-    public fun check(n: NotificationInput, enabled: Boolean, deniedApps: Collection<String>): SkipReason? {
+    public fun check(n: NotificationInput, enabled: Boolean, deniedApps: Collection<String>, appSends: Boolean = true): SkipReason? {
         if (!enabled) return SkipReason.DISABLED
         if (n.packageName == ownPackage) return SkipReason.OWN_PACKAGE
         if (n.ongoing) return SkipReason.ONGOING
         if (n.groupSummary) return SkipReason.GROUP_SUMMARY
-        if (n.packageName in deniedApps) return SkipReason.DENIED_APP
+        if (n.packageName in deniedApps || !appSends) return SkipReason.DENIED_APP
         if (n.title.isNullOrBlank() && n.text.isNullOrBlank()) return SkipReason.EMPTY
         val now = nowMs()
         val content = (n.title.orEmpty() + '\u0000' + n.text.orEmpty()).hashCode()
@@ -98,6 +99,6 @@ public object NotificationActions {
     /** Dismiss the notification on the phone too. */
     public const val DISMISS: String = "dismiss"
 
-    /** Stop relaying this app (adds it to `notify.apps_denied`). */
+    /** Stop relaying this app (adds it to `notify.apps_denied`, removes it from `notify.apps_allowed`). */
     public const val MUTE: String = "mute"
 }

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watch status lights on the Devices page (WatchHealth / WatchStatusCard): a few words on the card, one sentence
+     behind a tap. Plain words, no error codes. -->
+<resources>
+    <string name="ws_title">Watch status</string>
+
+    <string name="ws_kind_bluetooth">Bluetooth</string>
+    <string name="ws_kind_sync">Sync</string>
+    <string name="ws_kind_weather">Weather</string>
+    <string name="ws_kind_notifications">Notifications</string>
+    <string name="ws_kind_internet">Watch internet</string>
+    <string name="ws_kind_location">Location</string>
+
+    <string name="ws_level_green">Working</string>
+    <string name="ws_level_yellow">Catching up</string>
+    <string name="ws_level_red">Not working</string>
+    <string name="ws_level_off">Off</string>
+
+    <!-- Card: a few words. -->
+    <string name="ws_off">Off</string>
+    <string name="ws_s_bt_off">Bluetooth off</string>
+    <string name="ws_s_connected">Connected</string>
+    <string name="ws_s_connecting">Connecting</string>
+    <string name="ws_s_reconnecting">Reconnecting</string>
+    <string name="ws_s_not_nearby">Not nearby</string>
+    <string name="ws_s_cant_connect">Can\'t connect</string>
+    <string name="ws_s_syncing">Syncing</string>
+    <string name="ws_s_synced">Synced %1$s</string>
+    <string name="ws_s_not_synced">Not synced yet</string>
+    <string name="ws_s_sync_failed">Sync failed</string>
+    <string name="ws_s_no_weather_app">No weather app</string>
+    <string name="ws_s_forecast">Forecast %1$s</string>
+    <string name="ws_s_no_forecast">No forecast</string>
+    <string name="ws_s_on">On</string>
+    <string name="ws_s_not_working">Not working</string>
+    <string name="ws_s_failing">Failing</string>
+    <string name="ws_s_shared">Shared %1$s</string>
+    <string name="ws_s_no_fix">No position yet</string>
+    <string name="ws_s_ready">Ready</string>
+
+    <!-- Tap: one sentence. -->
+    <string name="ws_d_bt_off">Bluetooth is off on this phone.</string>
+    <string name="ws_d_bt_permission">Self Watch needs the Nearby devices permission.</string>
+    <string name="ws_d_bt_turned_off">The watch connection is turned off.</string>
+    <string name="ws_d_connected">Your watch is connected.</string>
+    <string name="ws_d_connecting">Connecting to your watch.</string>
+    <string name="ws_d_reconnecting">Lost the watch for a moment; trying again.</string>
+    <string name="ws_d_not_nearby">It reconnects by itself when the watch is nearby.</string>
+    <string name="ws_d_cant_connect">Keep the watch close to the phone and try again.</string>
+    <string name="ws_d_sync_off">Sync runs when the watch connection is on.</string>
+    <string name="ws_d_syncing">Getting your watch data now.</string>
+    <string name="ws_d_synced">Your data is up to date.</string>
+    <string name="ws_d_sync_old">It syncs again when the watch is nearby.</string>
+    <string name="ws_d_sync_stale">No sync for a day. Keep the watch near the phone.</string>
+    <string name="ws_d_not_synced">Your data arrives after the first sync.</string>
+    <string name="ws_d_sync_failed">The last sync didn\'t finish. Try again with the watch close by.</string>
+    <string name="ws_d_wx_off">Weather for the watch is turned off.</string>
+    <string name="ws_d_no_weather_app">Set up a weather app such as Breezy Weather to send forecasts.</string>
+    <string name="ws_d_forecast">Your weather app is sending forecasts.</string>
+    <string name="ws_d_wx_aging">The forecast is getting old; a new one comes soon.</string>
+    <string name="ws_d_wx_stopped">Your weather app stopped sending. Set its battery use to Unrestricted.</string>
+    <string name="ws_d_no_forecast">The watch asked for weather before a forecast was ready.</string>
+    <string name="ws_d_notify_off">Notifications to the watch are turned off.</string>
+    <string name="ws_d_notify_no_access">Self Watch needs notification access.</string>
+    <string name="ws_d_notify_unbound">Android paused notification access. Turn it off and on again.</string>
+    <string name="ws_d_notify_ok">Notifications reach your watch.</string>
+    <string name="ws_d_net_off">Watch app internet is turned off in the Privacy center.</string>
+    <string name="ws_d_net_failed">A watch app\'s internet request didn\'t go through. Check the phone\'s connection.</string>
+    <string name="ws_d_net_ok">Watch apps can use the phone\'s internet.</string>
+    <string name="ws_d_loc_off">Location isn\'t allowed, so the watch gets the forecast\'s place.</string>
+    <string name="ws_d_loc_shared">The watch got the phone\'s location.</string>
+    <string name="ws_d_loc_no_fix">The watch asked before the phone had a position.</string>
+    <string name="ws_d_loc_ready">The watch gets the phone\'s location when it asks.</string>
+
+    <string name="ws_action_bluetooth">Open Bluetooth</string>
+    <string name="ws_action_app_settings">Open settings</string>
+    <string name="ws_action_sync">Sync now</string>
+    <string name="ws_action_weather">Weather setup</string>
+    <string name="ws_action_notification_access">Turn on</string>
+    <string name="ws_action_notification_page">Notifications</string>
+    <string name="ws_action_privacy">Privacy center</string>
+    <string name="ws_action_location">Allow location</string>
+    <string name="ws_action_connect">Connect</string>
+</resources>

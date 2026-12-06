@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "On the watch" card on the Notifications screen: calendar, quick replies, call texts, contacts. -->
+<resources>
+    <string name="watch_extras_title">On the watch</string>
+    <string name="watch_extras_calendar">Calendar events</string>
+    <string name="watch_extras_calendar_note">Shows your upcoming events on the watch. They go only to the watch.</string>
+    <string name="watch_extras_calendar_needs_permission">Calendar events need permission to read your calendar. Turn the switch on again to allow it.</string>
+    <string name="watch_extras_calendar_reason">To show your events on the watch, Self Watch needs to read your calendar. Events go only to the watch.</string>
+    <plurals name="watch_extras_replies_count">
+        <item quantity="one">%1$d quick reply for messages.</item>
+        <item quantity="other">%1$d quick replies for messages.</item>
+    </plurals>
+    <plurals name="watch_extras_calls_count">
+        <item quantity="one">%1$d text for declining a call.</item>
+        <item quantity="other">%1$d texts for declining a call.</item>
+    </plurals>
+    <string name="watch_extras_replies_edit">Edit quick replies</string>
+    <string name="watch_extras_replies_title">Quick replies</string>
+    <string name="watch_extras_calls_edit">Edit call decline texts</string>
+    <string name="watch_extras_calls_title">Call decline texts</string>
+    <string name="watch_extras_list_help">One per line, up to %1$d.</string>
+    <string name="watch_extras_contacts_none">No contacts on the watch yet. Add the people you want to call or text from the watch.</string>
+    <string name="watch_extras_contacts_note">Contacts on the watch. Tap one to remove it.</string>
+    <string name="watch_extras_contacts_add">Add contact</string>
+    <string name="watch_extras_contact_row">%1$s · %2$s</string>
+    <string name="watch_extras_contact_remove_title">Remove %1$s from the watch?</string>
+    <string name="watch_extras_contact_remove">Remove</string>
+    <string name="watch_extras_contacts_no_picker">No contacts app found to pick from.</string>
+    <string name="watch_extras_contacts_unreadable">That contact has no phone number.</string>
+    <string name="watch_extras_contacts_full">The watch list holds %1$d contacts. Remove one first.</string>
+</resources>

@@ -82,7 +82,6 @@ class MainActivityTest {
         val sheet = activity.supportFragmentManager.findFragmentByTag(AddSheet.TAG) as AddSheet
         val rows = AddSheet.Item.entries.mapNotNull { sheet.requireView().findViewWithTag<ListRow>(it.name) }
         assertEquals(7, rows.size)
-        assertEquals(4, AddSheet.items(foodEnabled = false).size)
     }
 
     @Test

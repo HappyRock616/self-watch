@@ -104,7 +104,7 @@ public class WeatherHandler(
     }
 
     private suspend fun push(session: GarminSessionContext, w: WatchCommand.Weather): Outcome<Unit> {
-        val records = WeatherFit.encode(w.now, w.days, clock.zone())
+        val records = WeatherFit.encode(w.now, w.days, clock.zone(), w.hours)
         val def = when (val r = session.channel.request(FitDefinition(Bytes(records.definitions)), requestTimeoutMs)) {
             is Outcome.Ok -> r.value
             is Outcome.Fail -> return r

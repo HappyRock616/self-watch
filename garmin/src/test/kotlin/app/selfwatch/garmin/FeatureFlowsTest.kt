@@ -104,13 +104,14 @@ class FeatureFlowsTest {
         maxPacket: Int = 375,
         config: GarminConfig = GarminConfig(syncOnConnect = false),
         withBattery: Boolean = false, // off by default: its request would show among the protobuf messages checked here
+        location: app.selfwatch.model.location.WatchLocationSource = app.selfwatch.model.location.WatchLocationSource.None,
         block: suspend TestScope.(Rig) -> Unit,
     ) {
         val port = FakeBlePort(maxWrite = 64)
         val watch = FakeWatch(backgroundScope, port, FakeWatch.Mode.V2_MLR, emptyList(), capabilities = caps + GarminCapability.SYNC, maxPacket = maxPacket)
         watch.start()
         val clock = FakeClock(t0)
-        val features = GarminFeatures(clock)
+        val features = GarminFeatures(clock, location = location)
         val grabber = Grabber()
         val driver = GarminDriver(7, config, clock, null, FakeDecoders(), EmptyCoroutineContext, listOf(grabber) + features.handlers.filter { withBattery || it !== features.battery })
         val r = Rig(watch, driver, features, grabber, port)
@@ -424,7 +425,7 @@ class FeatureFlowsTest {
             assertEquals(2L, day2[13])
             assertEquals(2L, day2[12]) // Tuesday
             assertEquals(0xFFL, recs[3][5]) // no precipitation value = invalid
-            assertEquals(22L, recs[1][2]) // cloudy
+            assertEquals(1L, recs[1][2]) // today's daily record takes the current condition (todayAsDaily): partly cloudy
 
             // A later watch request gets the stored forecast again.
             r.watch.sendGfdi(WeatherRequest(0, 0, 0, 24))
@@ -559,6 +560,78 @@ class FeatureFlowsTest {
         rig(setOf(GarminCapability.GNCS)) { r ->
             val got = r.features.protobuf.request(r.session, Smart.getDefaultInstance(), timeoutMs = 2_000)
             assertTrue((got as Outcome.Fail).error is SwError.Timeout)
+        }
+    }
+
+    private class FakeLocation(var fix: app.selfwatch.model.location.GeoFix?, var allowed: Boolean) : app.selfwatch.model.location.WatchLocationSource {
+        var onFix: ((app.selfwatch.model.location.GeoFix) -> Unit)? = null
+        var stopped = 0
+        override suspend fun lastKnown() = fix
+        override suspend fun liveAllowed() = allowed
+        override fun startLive(intervalMs: Long, onFix: (app.selfwatch.model.location.GeoFix) -> Unit): AutoCloseable {
+            this.onFix = onFix
+            return AutoCloseable { stopped++; this.onFix = null }
+        }
+    }
+
+    @Test
+    fun watchGetsThePhonesLastKnownLocationLikeGadgetbridge() = runTest {
+        val fix = app.selfwatch.model.location.GeoFix(42.5, -84.25, timeMs = 1_764_000_000_000L, altitudeM = 270.0, horizontalAccuracyM = 8f, speedMps = 1.5f)
+        rig(setOf(GarminCapability.GNCS), location = FakeLocation(fix, allowed = false)) { r ->
+            r.watch.sendProtobuf(
+                GfdiId.PROTOBUF_REQUEST, 21,
+                Smart.newBuilder().setCoreService(CoreProto.CoreService.newBuilder().setGetLocationRequest(CoreProto.GetLocationRequest.getDefaultInstance())).build().toByteArray(),
+            )
+            advanceUntilIdle()
+            val resp = Smart.parseFrom(r.watch.protobufFromPhone.single { it.first == GfdiId.PROTOBUF_RESPONSE }.third).coreService.getLocationResponse
+            assertEquals(CoreProto.GetLocationResponse.Status.OK, resp.status)
+            val d = resp.locationData
+            assertEquals(CoreProto.LocationData.DataType.GENERAL_LOCATION, d.datatype)
+            // Semicircles: degrees * 2^31 / 180 (Ref: Gadgetbridge GarminUtils.degreesToSemicircles).
+            assertEquals(Math.round(42.5 * (1L shl 31) / 180.0).toInt(), d.position.lat)
+            assertEquals(Math.round(-84.25 * (1L shl 31) / 180.0).toInt(), d.position.lon)
+            assertEquals(270f, d.altitude, 0.01f)
+            assertEquals(8f, d.horizontalAccuracy, 0.01f)
+            assertEquals(1.5f, d.speed, 0.01f)
+            assertEquals(app.selfwatch.garmin.session.GarminTime.fromUnix(1_764_000_000L), d.timestamp)
+        }
+    }
+
+    @Test
+    fun liveLocationStreamsPhoneGpsOnlyWhenAllowed() = runTest {
+        val loc = FakeLocation(null, allowed = false)
+        rig(setOf(GarminCapability.GNCS), location = loc) { r ->
+            suspend fun ask(id: Int, on: Boolean) = r.watch.sendProtobuf(
+                GfdiId.PROTOBUF_REQUEST, id,
+                Smart.newBuilder().setCoreService(
+                    CoreProto.CoreService.newBuilder().setLocationUpdatedSetEnabledRequest(
+                        CoreProto.LocationUpdatedSetEnabledRequest.newBuilder().setEnabled(on)
+                            .addRequests(CoreProto.LocationUpdatedSetEnabledRequest.Request.newBuilder().setRequested(CoreProto.LocationData.DataType.REALTIME_TRACKING))
+                            .addRequests(CoreProto.LocationUpdatedSetEnabledRequest.Request.newBuilder().setRequested(CoreProto.LocationData.DataType.SIGNIFICANT_LOCATION)),
+                    ),
+                ).build().toByteArray(),
+            )
+            fun lastResponse() = Smart.parseFrom(r.watch.protobufFromPhone.last { it.first == GfdiId.PROTOBUF_RESPONSE }.third).coreService.locationUpdatedSetEnabledResponse
+            // Not allowed (no permission or switch off): realtime NOT_AVAILABLE, no GPS started.
+            ask(31, true)
+            advanceUntilIdle()
+            assertTrue(lastResponse().requestsList.all { it.status == CoreProto.LocationUpdatedSetEnabledResponse.RequestStatus.Status.NOT_AVAILABLE })
+            assertEquals(null, loc.onFix)
+            // Allowed: realtime OK, the rest NOT_AVAILABLE (as the reference), and fixes reach the watch.
+            loc.allowed = true
+            ask(32, true)
+            advanceUntilIdle()
+            val st = lastResponse().requestsList.associate { it.requested to it.status }
+            assertEquals(CoreProto.LocationUpdatedSetEnabledResponse.RequestStatus.Status.OK, st[CoreProto.LocationData.DataType.REALTIME_TRACKING])
+            assertEquals(CoreProto.LocationUpdatedSetEnabledResponse.RequestStatus.Status.NOT_AVAILABLE, st[CoreProto.LocationData.DataType.SIGNIFICANT_LOCATION])
+            loc.onFix!!.invoke(app.selfwatch.model.location.GeoFix(1.0, 2.0, timeMs = 1_764_000_000_000L))
+            advanceUntilIdle()
+            val n = r.watch.protobufFromPhone.map { Smart.parseFrom(it.third) }.last { it.coreService.hasLocationUpdatedNotification() }
+            assertEquals(CoreProto.LocationData.DataType.REALTIME_TRACKING, n.coreService.locationUpdatedNotification.getLocationData(0).datatype)
+            // The watch turns it off: the phone's GPS stops.
+            ask(33, false)
+            advanceUntilIdle()
+            assertEquals(1, loc.stopped)
         }
     }
 

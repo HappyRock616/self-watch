@@ -178,8 +178,27 @@ public class Mlr(
     private fun processAckLocked(req: Int) {
         val acked = (req - lastRcvAck + SEQ_MOD) % SEQ_MOD
         val unacked = (nextSendSeq - lastRcvAck + SEQ_MOD) % SEQ_MOD
+        if (acked > unacked && (lastRcvAck - req + SEQ_MOD) % SEQ_MOD <= SEQ_MOD / 2) {
+            // An old, late acknowledgement (behind what the watch already acknowledged): nothing to do.
+            SwLog.d(TAG) { "MLR stale ack $req (already at $lastRcvAck)" }
+            return
+        }
         if (acked > unacked) {
-            SwLog.w(TAG, "MLR ack $req outside window [$lastRcvAck, $nextSendSeq)")
+            // The watch has counted further than we have, which happens when another app on this phone shares the
+            // watch's link (its handle, opens and closes). The reference accepts any ack; we line our counters up with
+            // the watch's instead of stalling until the link drops: everything in flight counts as delivered.
+            // Ref: Gadgetbridge 160beab41 communicator/v2/MlrCommunicator.java processAckLocked (no window check)
+            SwLog.w(TAG, "MLR ack $req outside window [$lastRcvAck, $nextSendSeq); resyncing to the watch")
+            rtoJob?.cancel()
+            for (i in 0 until SEQ_MOD) {
+                sentData[i] = null
+                sentPacket.set(i, null)
+            }
+            lastRcvAck = req
+            nextSendSeq = req
+            rtoMs = INITIAL_RTO_MS
+            consecutiveTimeouts = 0
+            maxUnacked = MAX_UNACKED
             return
         }
         rtoJob?.cancel()
@@ -251,7 +270,7 @@ public class Mlr(
         lock.withLock {
             if (closed || lastRcvAck == nextSendSeq) return@withLock
             consecutiveTimeouts++
-            if (consecutiveTimeouts > MAX_CONSECUTIVE_TIMEOUTS) {
+            if (MAX_CONSECUTIVE_TIMEOUTS > 0 && consecutiveTimeouts > MAX_CONSECUTIVE_TIMEOUTS) {
                 SwLog.w(TAG, "MLR peer stopped acknowledging; giving up")
                 closed = true
                 failed = true
@@ -321,8 +340,12 @@ public class Mlr(
         /** Send an acknowledgement at once after this many unacknowledged packets. */
         public const val ACK_AFTER_PACKETS: Int = 5
 
-        /** Our own bound: retransmission rounds without progress before the link is declared dead. */
-        public const val MAX_CONSECUTIVE_TIMEOUTS: Int = 12
+        /**
+         * Retransmission rounds without progress before the link is declared dead; 0 = never, as the reference keeps
+         * retransmitting (timeout capped at 20 s). A really dead link ends through Android's disconnect callback and
+         * the driver's stuck-link check, not here. Ref: Gadgetbridge MlrCommunicator.onRetransmissionTimeout.
+         */
+        public const val MAX_CONSECUTIVE_TIMEOUTS: Int = 0
 
         /** Our own bound on queued fragments (bounded memory). */
         public const val MAX_QUEUED_FRAGMENTS: Int = 4_096

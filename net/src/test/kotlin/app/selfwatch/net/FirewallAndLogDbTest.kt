@@ -25,6 +25,19 @@ import org.robolectric.RuntimeEnvironment
 class FirewallAndLogDbTest {
 
     @Test
+    fun lastUseKeepsOnlyWhenEachFeatureLastGotAnAnswer() = runBlocking {
+        val db = SelfWatchDb.get(RuntimeEnvironment.getApplication())
+        val log = NetworkLog.lastUse(db.settings)
+        log.record(NetFeature.WATCH_APP_WEB, "example.org", "GET", 0, 10, 200)
+        log.record(NetFeature.FOOD_DATA, "cdn.example.org", "GET", 0, 0, NetLogEntry.BLOCKED)
+        log.record(NetFeature.OPEN_FOOD_FACTS, "world.openfoodfacts.org", "GET", 0, 0, NetLogEntry.OFFLINE)
+        assertTrue("answered: stamped", db.settings.getLong(app.selfwatch.db.SettingKeys.netLastUse(NetFeature.WATCH_APP_WEB)) != null)
+        assertEquals("blocked: nothing came in", null, db.settings.getLong(app.selfwatch.db.SettingKeys.netLastUse(NetFeature.FOOD_DATA)))
+        assertEquals("offline: nothing came in", null, db.settings.getLong(app.selfwatch.db.SettingKeys.netLastUse(NetFeature.OPEN_FOOD_FACTS)))
+        assertTrue("no request rows kept", log.today().first().isEmpty())
+    }
+
+    @Test
     fun firewallAndLogUseTheDatabase() = runBlocking {
         val db = SelfWatchDb.get(RuntimeEnvironment.getApplication())
         val firewall = Firewall(db.settings)

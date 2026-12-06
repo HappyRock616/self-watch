@@ -4,7 +4,7 @@
     <!-- One-word labels under goal rings -->
     <string name="ring_steps">Steps</string>
     <string name="ring_active">Active</string>
-    <string name="ring_minutes">Minutes</string>
+    <string name="ring_minutes">Intensity (week)</string>
     <string name="ring_calories">Calories</string>
     <string name="ring_workouts">Workouts</string>
     <string name="ring_days">Days</string>

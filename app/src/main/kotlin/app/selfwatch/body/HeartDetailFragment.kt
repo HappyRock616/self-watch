@@ -13,16 +13,16 @@ import android.view.View
 import android.widget.LinearLayout
 import androidx.fragment.app.viewModels
 import app.selfwatch.R
-import app.selfwatch.db.Table
 import app.selfwatch.graph
-import app.selfwatch.model.time.SystemClock
 import app.selfwatch.model.time.TimeRange
 import app.selfwatch.shell.DetailFragment
 import app.selfwatch.shell.Views
 import app.selfwatch.ui.charts.Axis
 import app.selfwatch.ui.charts.BandLayer
+import app.selfwatch.ui.charts.BarLayer
 import app.selfwatch.ui.charts.ChartLayer
 import app.selfwatch.ui.charts.LineLayer
+import app.selfwatch.ui.charts.ValueStyle
 import app.selfwatch.ui.components.StatTile
 import app.selfwatch.ui.format.Fmt
 import java.time.ZoneId
@@ -36,10 +36,6 @@ import app.selfwatch.ui.R as UiR
 class HeartDetailFragment : DetailFragment() {
 
     private val vm: HeartViewModel by viewModels { HeartViewModel.factory(requireContext().graph) }
-
-    private val trendVm: OverlayViewModel<HeartTrendOverlay> by viewModels {
-        OverlayViewModel.factory(requireContext().graph.db, TREND_TABLES, HeartTrendOverlay.LAYERS) { db -> HeartTrendOverlay.load(db, SystemClock) }
-    }
 
     override fun title(): CharSequence = getString(R.string.heart_title)
 
@@ -57,12 +53,10 @@ class HeartDetailFragment : DetailFragment() {
             column,
             listOf(getString(R.string.body_rest_hr), getString(R.string.heart_min), getString(R.string.heart_max), getString(R.string.heart_stress)),
         )
-        // O6: weekly intensity minutes against the 4-week rolling resting heart rate, over about six months.
-        val trend = OverlayCard(
-            column, getString(R.string.heart_trend_title), R.id.heart_trend_chart,
-            getString(R.string.heart_trend_caption), getString(R.string.heart_trend_empty),
-        )
-        collectWhileStarted(trendVm.state) { s -> bindTrend(trend, s) }
+        // Opened from the Resting HR card: start on the month so the resting heart rate line is there at once.
+        if (savedInstanceState == null) {
+            arguments?.getString(ARG_RANGE)?.let { name -> PeriodRange.entries.firstOrNull { it.name == name }?.let(vm::setRange) }
+        }
         collectWhileStarted(vm.state) { s ->
             Views.selectSegment(segments, s.range.ordinal)
             stepper.view.visibility = if (s.range == PeriodRange.SINGLE) View.VISIBLE else View.GONE
@@ -97,6 +91,7 @@ class HeartDetailFragment : DetailFragment() {
         val withRest = days.filter { it.restingHr != null }
         val withHrv = days.filter { it.hrvMs != null }
         val withStress = days.filter { it.stress != null }
+        val withSleep = days.filter { it.sleepMin != null }
         fun pts(list: List<HeartDay>): LongArray = list.map { ChartScreens.noon(it.day, zone) }.toLongArray()
         val bpm = getString(R.string.unit_bpm)
         val layers = ArrayList<ChartLayer>()
@@ -112,30 +107,32 @@ class HeartDetailFragment : DetailFragment() {
         if (withStress.isNotEmpty()) {
             layers += LineLayer("stress", getString(R.string.heart_stress_series), ChartScreens.series(ctx, 3), Axis.HIDDEN, pts(withStress), withStress.map { it.stress ?: 0 }.toIntArray(), gapSec = 2 * DAY_SEC, axisFrom = 0.0, axisTo = 100.0)
         }
-        card.bind(days.first().day.startSec(zone), days.last().day.plusDays(1).startSec(zone), layers, "heart_period", setOf("stress"), hasData = true)
+        if (withSleep.isNotEmpty()) {
+            // One low bar per night (its own scale), so sleep sits under the heart lines without hiding them.
+            val first = days.first().day
+            val bars = IntArray(days.size) { i -> days[i].sleepMin ?: -1 }
+            layers += BarLayer(
+                "sleep", getString(R.string.series_sleep), ChartScreens.series(ctx, 4), Axis.HIDDEN,
+                first.startSec(zone), DAY_SEC, bars, heightFraction = SLEEP_BAR_HEIGHT, style = ValueStyle.HOURS_MIN,
+            )
+        }
+        card.bind(days.first().day.startSec(zone), days.last().day.plusDays(1).startSec(zone), layers, "heart_period", setOf("stress", "hrv"), hasData = true)
         ChartScreens.set(tiles[0], withRest.takeIf { it.isNotEmpty() }?.map { it.restingHr ?: 0 }?.average()?.toInt()?.toString(), bpm)
         ChartScreens.set(tiles[1], withRange.mapNotNull { it.minHr }.minOrNull()?.toString(), bpm)
         ChartScreens.set(tiles[2], withRange.mapNotNull { it.maxHr }.maxOrNull()?.toString(), bpm)
         ChartScreens.set(tiles[3], withStress.takeIf { it.isNotEmpty() }?.map { it.stress ?: 0 }?.average()?.toInt()?.toString())
     }
 
-    private fun bindTrend(card: OverlayCard, s: OverlayState<HeartTrendOverlay>) {
-        if (s.loading) return
-        val o = s.data
-        val zone = ZoneId.systemDefault()
-        val toggleable = HeartTrendOverlay.LAYERS.toggleable
-        if (o == null || !o.hasData) {
-            card.bind(TimeRange(0, 0), emptyList(), s.hidden, toggleable, hasData = false, onSave = trendVm::saveHidden)
-            return
-        }
-        val end = o.firstDay.plusDays(HeartTrendOverlay.WEEKS * 7).startSec(zone)
-        val range = TimeRange(o.firstDay.startSec(zone), end)
-        card.bind(range, BodyOverlayLayers.heartTrend(requireContext(), o, zone), s.hidden, toggleable, hasData = true, onSave = trendVm::saveHidden)
-    }
+    /** Factory and arguments. */
+    companion object {
+        private const val DAY_SEC = 86_400L
+        private const val SLEEP_BAR_HEIGHT = 0.35f
+        private const val ARG_RANGE = "range"
 
-    private companion object {
-        const val DAY_SEC = 86_400L
-        val TREND_TABLES: Set<Table> = setOf(Table.ACTIVITY, Table.METRIC, Table.DAY_SUMMARY)
+        /** The Heart screen opened on the month, with the resting heart rate line (the Resting HR card's tap). */
+        fun forRestingHr(): HeartDetailFragment = HeartDetailFragment().apply {
+            arguments = android.os.Bundle().apply { putString(ARG_RANGE, PeriodRange.MONTH.name) }
+        }
     }
 }
 
@@ -149,11 +146,20 @@ object HeartChart {
 
     private const val GAP_SEC = 1_800L
 
-    /** The Day view layers of [s] in chip order: heart rate (left axis), stress (right axis), HRV (own scale). */
+    /**
+     * The Day view layers of [s] in chip order: heart rate (left axis), the day's resting heart rate as a flat line on
+     * the same axis, stress (right axis), HRV (own scale).
+     */
     fun dayLayers(ctx: Context, s: HeartUiState): List<ChartLayer> {
         val layers = ArrayList<ChartLayer>()
         if (s.hr.size > 0) {
             layers += LineLayer("hr", ctx.getString(R.string.series_hr), ChartScreens.series(ctx, 0), Axis.LEFT, s.hr.t, s.hr.v, unit = ctx.getString(R.string.unit_bpm))
+            s.restingHr?.let { rest ->
+                layers += LineLayer(
+                    "rhr", ctx.getString(R.string.series_resting_hr), ChartScreens.series(ctx, 2), Axis.LEFT,
+                    longArrayOf(s.hr.t.first(), s.hr.t.last()), intArrayOf(rest, rest), unit = ctx.getString(R.string.unit_bpm),
+                )
+            }
         }
         if (s.stress.size > 0) {
             layers += LineLayer("stress", ctx.getString(R.string.heart_stress_series), ChartScreens.series(ctx, 1), Axis.RIGHT, s.stress.t, s.stress.v, gapSec = GAP_SEC, axisFrom = 0.0, axisTo = 100.0)

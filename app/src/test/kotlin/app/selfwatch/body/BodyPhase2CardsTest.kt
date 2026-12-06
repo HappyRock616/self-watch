@@ -31,6 +31,7 @@ import app.selfwatch.model.health.DataSource
 import app.selfwatch.model.health.DaySummary
 import app.selfwatch.model.health.MetricKind
 import app.selfwatch.model.health.MetricSample
+import app.selfwatch.model.health.SleepMarkers
 import app.selfwatch.model.health.SleepSession
 import app.selfwatch.model.health.SleepStage
 import app.selfwatch.model.health.SleepStageSample
@@ -83,12 +84,16 @@ class BodyPhase2CardsTest {
         // Last night's stages: light 60, deep 90, REM 290, awake 10 minutes.
         val bed = today.startSec(zone) - 3_600
         db.sleep.insertSession(SleepSession(1, bed, bed + 450 * 60L, 80))
+        // Stored as the watch sends them: end markers (SleepMarkers).
         db.sleep.insertStages(
-            listOf(
-                SleepStageSample(1, bed, SleepStage.LIGHT),
-                SleepStageSample(1, bed + 60 * 60, SleepStage.DEEP),
-                SleepStageSample(1, bed + 150 * 60, SleepStage.REM),
-                SleepStageSample(1, bed + 440 * 60, SleepStage.AWAKE),
+            SleepMarkers.fromStarts(
+                listOf(
+                    SleepStageSample(1, bed, SleepStage.LIGHT),
+                    SleepStageSample(1, bed + 60 * 60, SleepStage.DEEP),
+                    SleepStageSample(1, bed + 150 * 60, SleepStage.REM),
+                    SleepStageSample(1, bed + 440 * 60, SleepStage.AWAKE),
+                ),
+                bed + 450 * 60L,
             ),
         )
         // 20 earlier nights for the body signals; skin temperature and breathing inside each night.

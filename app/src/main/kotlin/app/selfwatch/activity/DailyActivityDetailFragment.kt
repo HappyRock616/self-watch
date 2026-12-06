@@ -8,11 +8,13 @@
 package app.selfwatch.activity
 
 import android.content.Context
+import androidx.fragment.app.viewModels
 import app.selfwatch.R
 import app.selfwatch.cards.ChartChoice
 import app.selfwatch.cards.ChartId
 import app.selfwatch.db.SelfWatchDb
 import app.selfwatch.db.Table
+import app.selfwatch.graph
 import app.selfwatch.model.time.Clock
 import app.selfwatch.model.time.Day
 import app.selfwatch.model.time.DayRange
@@ -90,6 +92,34 @@ class DailyActivityDetailFragment : ActivityOverlayFragment<DailyActivityOverlay
 
     override fun title(): CharSequence = getString(R.string.daily_activity_title)
 
+    /** Weekly intensity minutes (moved here from Heart: they are activity, next to steps). */
+    private val intensityVm: app.selfwatch.body.OverlayViewModel<app.selfwatch.body.HeartTrendOverlay> by viewModels {
+        app.selfwatch.body.OverlayViewModel.factory(requireContext().graph.db, INTENSITY_TABLES, app.selfwatch.body.HeartTrendOverlay.LAYERS) { db ->
+            app.selfwatch.body.HeartTrendOverlay.load(db, app.selfwatch.model.time.SystemClock)
+        }
+    }
+
+    override fun onContent(column: android.widget.LinearLayout, savedInstanceState: android.os.Bundle?) {
+        super.onContent(column, savedInstanceState)
+        val card = app.selfwatch.body.OverlayCard(
+            column, getString(R.string.intensity_chart_title), R.id.heart_trend_chart,
+            getString(R.string.intensity_chart_caption), getString(R.string.heart_trend_empty),
+        )
+        collectWhileStarted(intensityVm.state) { s ->
+            if (s.loading) return@collectWhileStarted
+            val o = s.data
+            val zone = ZoneId.systemDefault()
+            val toggleable = app.selfwatch.body.HeartTrendOverlay.LAYERS.toggleable
+            if (o == null || o.intensityMin.none { it >= 0 }) {
+                card.bind(TimeRange(0, 0), emptyList(), s.hidden, toggleable, hasData = false, onSave = intensityVm::saveHidden)
+                return@collectWhileStarted
+            }
+            val range = TimeRange(o.firstDay.startSec(zone), o.firstDay.plusDays(app.selfwatch.body.HeartTrendOverlay.WEEKS * 7).startSec(zone))
+            val layers = app.selfwatch.body.BodyOverlayLayers.heartTrend(requireContext(), o, zone, withResting = false)
+            card.bind(range, layers, s.hidden, toggleable, hasData = true, onSave = intensityVm::saveHidden)
+        }
+    }
+
     override suspend fun loadData(db: SelfWatchDb, clock: Clock): DailyActivityOverlay = DailyActivityOverlay.load(db, clock)
 
     override fun hasData(data: DailyActivityOverlay): Boolean = data.hasData
@@ -102,6 +132,7 @@ class DailyActivityDetailFragment : ActivityOverlayFragment<DailyActivityOverlay
     /** Layer assembly, public for tests. */
     companion object {
         private const val NOON_SEC = 12 * 3_600L
+        private val INTENSITY_TABLES: Set<Table> = setOf(Table.ACTIVITY)
         private const val M_PER_MI = 1609.344
         private const val KCAL_HEIGHT = 0.6f
 

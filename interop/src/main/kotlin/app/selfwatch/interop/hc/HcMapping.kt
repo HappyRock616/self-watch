@@ -418,9 +418,9 @@ internal object HcMapping {
     }
 
     /**
-     * A sleep session under [deviceId] and its stage samples. Each Health Connect stage starts a sample;
-     * a gap between stages starts an UNMEASURABLE sample; a session without stages is one LIGHT (asleep)
-     * sample at its start.
+     * A sleep session under [deviceId] and its stages, stored as end markers like the watch's ([SleepMarkers]).
+     * Each Health Connect stage is one marker at its end; a gap between stages is UNMEASURABLE; a session without
+     * stages is one LIGHT (asleep) stage for the whole session.
      */
     fun sleepFrom(r: SleepSessionRecord, deviceId: Long): Pair<SleepSession, List<SleepStageSample>> {
         val start = r.startTime.epochSecond
@@ -430,7 +430,7 @@ internal object HcMapping {
         val stages = r.stages.sortedBy { it.startTime }
         if (stages.isEmpty()) {
             out += SleepStageSample(deviceId, start, SleepStage.LIGHT)
-            return session to out
+            return session to app.selfwatch.model.health.SleepMarkers.fromStarts(out, end)
         }
         var cursor = start
         for (st in stages) {
@@ -442,7 +442,7 @@ internal object HcMapping {
             cursor = e
         }
         if (cursor < end && out.isNotEmpty()) out += SleepStageSample(deviceId, cursor, SleepStage.UNMEASURABLE)
-        return session to out.distinctBy { it.tSec }
+        return session to app.selfwatch.model.health.SleepMarkers.fromStarts(out.distinctBy { it.tSec }, end)
     }
 
     private fun ourStage(t: Int): SleepStage = when (t) {

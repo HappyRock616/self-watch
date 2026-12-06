@@ -200,7 +200,7 @@ class HcWriter(
                 arrayOf(r.startSec.toString(), r.endSec.toString(), hcDev.toString()),
             ).use { c -> rows(c) { c.getLong(0) to SleepSession(c.getLong(1), c.getLong(2), c.getLong(3), intOrNull(c, 4)) } }
         }
-        return sessions.map { (id, s) -> SleepOut(id, s, db.sleep.stages(TimeRange(s.startSec, s.endSec), s.deviceId)) }
+        return sessions.map { (id, s) -> SleepOut(id, s, db.sleep.stagesOf(s)) }
     }
 
     private suspend fun metrics(kind: MetricKind, r: TimeRange, hcDev: Long): List<MetricSample> = store.query { d ->

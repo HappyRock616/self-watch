@@ -56,6 +56,8 @@ data class WatchSettingsUiState(
     val bleCapture: Boolean = false,
     /** This watch's "answer the watch's Garmin sign-in requests" switch (off by default). */
     val fakeAuth: Boolean = false,
+    /** The phone's location goes to the watch (setting on; the permission is checked by the screen). */
+    val shareLocation: Boolean = true,
     /** The watch asked to sign in to Garmin and nobody answered (weather and GPS help may stop). */
     val signInAsked: Boolean = false,
 ) {
@@ -87,6 +89,7 @@ class WatchSettingsViewModel(
                     syncOnly = db.settings.get(SettingKeys.CONNECTION_MODE) == SYNC_ONLY,
                     bleCapture = WatchSettings.bleCaptureOn(db.settings.get(WatchSettings.BLE_CAPTURE), debuggable),
                     fakeAuth = watch != null && WatchSettings.fakeAuthOn(db.settings, watch.id),
+                    shareLocation = watch == null || db.settings.getBool(SettingKeys.deviceShareLocation(watch.id), fallback = true),
                     signInAsked = watch != null && db.settings.get(SettingKeys.deviceSignInAsked(watch.id)) != null,
                 )
             }
@@ -106,6 +109,14 @@ class WatchSettingsViewModel(
      * The current watch's Garmin sign-in answer. The screen calls this with true only after the user
      * read the warning and chose "Turn on". Turning it on also clears the "watch asked" hint.
      */
+    /** Turns the phone's location for the watch on or off. */
+    fun setShareLocation(on: Boolean) {
+        viewModelScope.launch {
+            val w = ActiveWatches.load(db) ?: return@launch
+            db.settings.set(SettingKeys.deviceShareLocation(w.id), on.toString())
+        }
+    }
+
     fun setFakeAuth(on: Boolean) {
         viewModelScope.launch {
             val w = ActiveWatches.load(db) ?: return@launch
@@ -150,6 +161,10 @@ class WatchSettingsFragment : DetailFragment() {
     private lateinit var hours: ListRow
     private lateinit var modeHelp: TextView
     private lateinit var fakeAuth: SwitchRow
+    private lateinit var shareLocation: SwitchRow
+    private lateinit var locationNote: TextView
+    private lateinit var locationBox: LinearLayout
+    private val permissions = PermissionRequester(this)
     private lateinit var signInHint: TextView
     private var showCapture: ((Boolean) -> Unit)? = null
     private lateinit var remove: MaterialButton
@@ -212,6 +227,14 @@ class WatchSettingsFragment : DetailFragment() {
         }
         mc.addView(fakeAuth, Views.matchWrap(ctx))
         signInHint = DevicesUi.note(mc, getString(R.string.devices_fake_auth_hint))
+        shareLocation = SwitchRow(ctx, getString(R.string.devices_share_location), getString(R.string.devices_share_location_help)).apply {
+            onChange = { on -> if (on) turnOnLocation() else vm.setShareLocation(false) }
+        }
+        mc.addView(shareLocation, Views.matchWrap(ctx))
+        locationBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        mc.addView(locationBox, Views.matchWrap(ctx))
+        locationNote = DevicesUi.note(locationBox, getString(R.string.devices_share_location_no_permission))
+        DevicesUi.button(locationBox, getString(R.string.devices_share_location_allow), outlined = true) { allowLocation() }
         if (DebugTools.ENABLED) showCapture = DebugTools.addCaptureSwitch(mc) { vm.setBleCapture(it) }
 
         val r = Views.card(column, null)
@@ -228,9 +251,57 @@ class WatchSettingsFragment : DetailFragment() {
             mode.subtitle = getString(if (s.syncOnly) R.string.devices_mode_sync_only else R.string.devices_mode_always)
             fakeAuth.isVisible = s.watch != null
             fakeAuth.checked = s.fakeAuth
+            shareLocation.isVisible = s.watch != null
+            shareLocation.checked = s.shareLocation
+            locationBox.isVisible = s.watch != null && s.shareLocation && !app.selfwatch.service.location.PhoneLocation.granted(requireContext())
             signInHint.isVisible = s.showSignInHint
             showCapture?.invoke(s.bleCapture)
         }
+    }
+
+    /** Turning sharing on asks for the location permission at that moment (and turns it on either way). */
+    private fun turnOnLocation() {
+        vm.setShareLocation(true)
+        allowLocation()
+    }
+
+    /**
+     * Asks Android for location (precise or approximate). When Android won't show the question any more (denied
+     * twice, or "don't ask again"), opens Self Watch's page in Android's settings instead. Then the running service
+     * adds its location type.
+     */
+    private fun allowLocation() {
+        val ctx = requireContext()
+        viewLifecycleOwner.lifecycleScope.launch {
+            if (!app.selfwatch.service.location.PhoneLocation.granted(ctx)) {
+                val wanted = listOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                val answers = permissions.request(wanted)
+                val blocked = answers.values.none { it } &&
+                    wanted.none { shouldShowRequestPermissionRationale(it) }
+                if (blocked && !app.selfwatch.service.location.PhoneLocation.granted(ctx)) openAppSettings()
+            }
+            app.selfwatch.service.SyncCommands.start(ctx, app.selfwatch.service.SyncCommands.ACTION_START)
+            refreshLocationBox()
+        }
+    }
+
+    private fun openAppSettings() {
+        app.selfwatch.me.PermissionList.openSettings(
+            requireContext(),
+            app.selfwatch.me.PermissionKind.LOCATION,
+            app.selfwatch.me.PermissionAction.APP_DETAILS,
+        )
+    }
+
+    private fun refreshLocationBox() {
+        if (!::locationBox.isInitialized) return
+        locationBox.isVisible = shareLocation.isVisible && shareLocation.checked &&
+            !app.selfwatch.service.location.PhoneLocation.granted(requireContext())
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshLocationBox()
     }
 
     /** The risk in plain words; only "Turn on" turns the Garmin sign-in answer on. */

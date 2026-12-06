@@ -276,8 +276,11 @@ class PictureFrame @JvmOverloads constructor(
                 LinearLayout.LayoutParams(iconSize, iconSize),
             )
             col.addView(
-                Views.text(ctx, if (small) UiR.style.TextAppearance_SelfWatch_Body_Number else UiR.style.TextAppearance_SelfWatch_Display_Number, t.value)
-                    .apply { gravity = Gravity.CENTER },
+                Views.text(ctx, if (small) UiR.style.TextAppearance_SelfWatch_Body_Number else UiR.style.TextAppearance_SelfWatch_Display_Number, "")
+                    .apply {
+                        gravity = Gravity.CENTER
+                        text = UnitText.smallUnits(t.value)
+                    },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
             )
             col.addView(
@@ -447,5 +450,32 @@ abstract class TrendCard(id: String, tab: CardTab, title: Int, summary: Int) : C
 
     private companion object {
         const val CHANGE_SCALE = 10.0
+    }
+}
+
+/**
+ * Numbers at full size, units at half (as [app.selfwatch.ui.components.StatTile] shows them): "7h 12m" keeps 7 and 12
+ * big and shrinks h and m; "45 ms" shrinks ms. Digits, decimal and time separators and signs stay full size.
+ */
+object UnitText {
+    /** Relative size of unit letters. */
+    const val UNIT_SIZE: Float = 0.5f
+
+    private fun isNumberPart(c: Char): Boolean = c.isDigit() || c in ".,:+-−" || c.isWhitespace()
+
+    /** [text] with every run of unit characters at [UNIT_SIZE]. */
+    fun smallUnits(text: String): CharSequence {
+        val out = android.text.SpannableString(text)
+        var i = 0
+        while (i < text.length) {
+            if (isNumberPart(text[i])) {
+                i++
+                continue
+            }
+            val start = i
+            while (i < text.length && !isNumberPart(text[i])) i++
+            out.setSpan(android.text.style.RelativeSizeSpan(UNIT_SIZE), start, i, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return out
     }
 }

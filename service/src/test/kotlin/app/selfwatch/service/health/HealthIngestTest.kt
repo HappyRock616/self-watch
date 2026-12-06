@@ -11,6 +11,7 @@ import app.selfwatch.db.Table
 import app.selfwatch.model.health.ActivityMinute
 import app.selfwatch.model.health.MetricKind
 import app.selfwatch.model.health.MetricSample
+import app.selfwatch.model.time.TimeRange
 import app.selfwatch.model.health.SleepSession
 import app.selfwatch.model.health.Workout
 import app.selfwatch.model.health.DataSource
@@ -56,7 +57,7 @@ class HealthIngestTest : ServiceDbTest() {
             IngestBatch(
                 key = k,
                 activity = minutes(dev, 30),
-                // Zone 2 heart rate (115 bpm; max 180 without a birth year) during all 30 minutes: 30 active minutes.
+                // 30 minutes the watch credited as moderate (intensity 2): 30 intensity minutes.
                 metrics = listOf(MetricSample(dev, MetricKind.RESTING_HR, at(day, 8), 52)) +
                     (0 until 30).map { MetricSample(dev, MetricKind.HEART_RATE, at(day, 9) + it * 60L, 115) },
                 sleepSessions = listOf(SleepSession(dev, at(day.plusDays(-1), 23), at(day, 7), 80)),
@@ -73,6 +74,44 @@ class HealthIngestTest : ServiceDbTest() {
         assertEquals(30, s.activeMin)
         assertEquals(52, s.restingHr)
         assertEquals(480, s.sleepMin)
+    }
+
+    /**
+     * Intensity minutes are the watch's own, as in Garmin Connect: an office day at 125 bpm with nothing credited
+     * counts 0 (0.0.6 re-marked every such minute from heart rate and filled a week's goal); a credited run counts
+     * vigorous twice.
+     */
+    @Test
+    fun heartRateAloneNeverMakesIntensityMinutes() = runBlocking {
+        val dev = addDevice()
+        val ingest = HealthIngest(db, clock, SummaryBuilder(db, clock))
+        val office = (0 until 480).map { ActivityMinute(dev, at(day, 8) + it * 60L, if (it % 30 == 0) 40 else 0, 5, 30, if (it % 30 == 0) 1 else 0, null) }
+        val hr = (0 until 480).map { MetricSample(dev, MetricKind.HEART_RATE, at(day, 8) + it * 60L, 125) }
+        ingest.ingest(IngestBatch(key = key(dev), activity = office, metrics = hr))
+        assertEquals(0, db.summaries.day(day)!!.activeMin)
+        // An evening run the watch credited: 10 moderate + 20 vigorous = 50.
+        val run = (0 until 30).map { ActivityMinute(dev, at(day, 18) + it * 60L, 150, 120, 3000, if (it < 10) 2 else 3, null) }
+        ingest.ingest(IngestBatch(key = key(dev, index = 2), activity = run))
+        assertEquals(50, db.summaries.day(day)!!.activeMin)
+        assertEquals(0, db.activity.minutes(TimeRange(at(day, 8), at(day, 16))).count { it.intensity >= 2 })
+    }
+
+    /** Once: marks stored before 0.0.7 (heart-rate based) are cleared before the first new batch, which keeps its own. */
+    @Test
+    fun oldHeartRateMarksAreClearedOnceBeforeTheFirstNewBatch() = runBlocking {
+        val dev = addDevice()
+        // Stored by 0.0.6: an office morning marked moderate from heart rate.
+        db.activity.insert((0 until 60).map { ActivityMinute(dev, at(day, 9) + it * 60L, if (it % 2 == 0) 5 else 0, 5, 30, 2, null) })
+        val ingest = HealthIngest(db, clock, SummaryBuilder(db, clock))
+        val credited = (0 until 15).map { ActivityMinute(dev, at(day, 17) + it * 60L, 100, 80, 900, 2, null) }
+        ingest.ingest(IngestBatch(key = key(dev), activity = credited))
+        val morning = db.activity.minutes(TimeRange(at(day, 9), at(day, 10)))
+        assertEquals(0, morning.count { it.intensity >= 2 })
+        assertEquals("moving minutes keep their moving mark", 30, morning.count { it.intensity == 1 })
+        assertEquals(15, db.summaries.day(day)!!.activeMin)
+        // It never runs again: later credited minutes stay.
+        ingest.ingest(IngestBatch(key = key(dev, index = 2), activity = minutes(dev, 5)))
+        assertEquals(20, db.summaries.day(day)!!.activeMin)
     }
 
     @Test

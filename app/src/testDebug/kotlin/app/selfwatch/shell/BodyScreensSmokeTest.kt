@@ -98,6 +98,8 @@ class BodyScreensSmokeTest {
     private fun screens(workoutId: Long): List<Fragment> = listOf(
         SleepDetailFragment(),
         HeartDetailFragment(),
+        HeartDetailFragment.forRestingHr(),
+        app.selfwatch.activity.DailyActivityDetailFragment(),
         WeightDetailFragment(),
         MeasurementsFragment(),
         MeasureDetailFragment.newInstance(BodyKind.WAIST, null),
@@ -168,9 +170,12 @@ class BodyScreensSmokeTest {
             if (shown is BodySignalsDetailFragment) {
                 waitFor("body signals chart") { v.findViewById<OverlayChartView>(R.id.body_signals_chart).layers.size >= 2 }
             }
-            if (shown is HeartDetailFragment) {
-                waitFor("heart trend chart") { v.findViewById<OverlayChartView>(R.id.heart_trend_chart).layers.map { it.id } == listOf("intensity", "resting_hr") }
+            // Weekly intensity minutes now sit in Activity, under steps (no resting heart rate there).
+            if (shown is app.selfwatch.activity.DailyActivityDetailFragment) {
+                waitFor("intensity chart") { v.findViewById<OverlayChartView>(R.id.heart_trend_chart)?.layers?.map { it.id } == listOf("intensity") }
             }
+            // The Heart screen has no intensity chart any more.
+            if (shown is HeartDetailFragment) assertTrue(v.findViewById<View>(R.id.heart_trend_chart) == null)
             if (shown is MeasureDetailFragment && shown.requireArguments().getInt("kind") == BodyKind.BODY_FAT.code) {
                 waitFor("body fat with protein and strength") {
                     v.findViewById<OverlayChartView>(R.id.measure_chart).layers.map { it.id }.containsAll(listOf("measure", "protein", "strength"))

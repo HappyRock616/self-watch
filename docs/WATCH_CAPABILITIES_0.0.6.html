@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Applies to Self Watch 0.0.6 (versionCode 6). Snapshot 2026-12-02. Source: research/capabilities (make_table.py, facts.py). -->
+<title>Watch Capability Check (Self Watch 0.0.6)</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one reference table, grouped by category, with a short summary strip on top. */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --ink: #18202b; --muted: #5b6676; --line: #dde2e8;
+  --accent: #1f6fb2; --cat: #eef2f6;
+  --yes-bg: #e3f3e6; --yes-ink: #1d6b2f; --no-bg: #f1f2f4; --no-ink: #6b7480;
+  --unk-bg: #fff4dc; --unk-ink: #8a5a00; --diff: #fff8e6;
+  --add: #1d6b2f; --keep: #5b6676; --off: #8a939f; --check: #8a5a00;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #12161c; --surface: #191f27; --ink: #e6ebf1; --muted: #9aa6b5; --line: #2b333e;
+    --accent: #6fb0e8; --cat: #202833;
+    --yes-bg: #183a22; --yes-ink: #8fd6a0; --no-bg: #242b35; --no-ink: #9aa6b5;
+    --unk-bg: #3a2e12; --unk-ink: #f0c56b; --diff: #2a2614;
+    --add: #8fd6a0; --keep: #9aa6b5; --off: #6f7a88; --check: #f0c56b;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #12161c; --surface: #191f27; --ink: #e6ebf1; --muted: #9aa6b5; --line: #2b333e;
+  --accent: #6fb0e8; --cat: #202833;
+  --yes-bg: #183a22; --yes-ink: #8fd6a0; --no-bg: #242b35; --no-ink: #9aa6b5;
+  --unk-bg: #3a2e12; --unk-ink: #f0c56b; --diff: #2a2614;
+  --add: #8fd6a0; --keep: #9aa6b5; --off: #6f7a88; --check: #f0c56b;
+}
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 48px; }
+.wrap { max-width: 1100px; margin: 0 auto; display: grid; gap: 20px; }
+h1 { font-size: 1.6rem; font-weight: 600; margin: 0; text-wrap: balance; }
+.lead { color: var(--muted); max-width: 70ch; margin: 0; }
+.stats { display: flex; flex-wrap: wrap; gap: 12px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; min-width: 150px; }
+.stat b { display: block; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: .85rem; }
+.note { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; max-width: 80ch; }
+.note p { margin: 0; }
+.note p + p { margin-top: 6px; }
+.tablebox { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; min-width: 900px; }
+thead th { position: sticky; top: 0; background: var(--surface); text-align: left; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); }
+tr.cat th { background: var(--cat); text-align: left; padding: 8px 12px; font-weight: 600; font-size: .92rem; }
+.count { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; margin-left: 4px; }
+td { padding: 8px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+code { font-family: var(--mono); font-size: .82rem; }
+.m { color: var(--muted); font-size: .86rem; margin-top: 2px; }
+.pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: .8rem; font-weight: 500; white-space: nowrap; }
+.pill.yes { background: var(--yes-bg); color: var(--yes-ink); }
+.pill.no { background: var(--no-bg); color: var(--no-ink); }
+.pill.unk { background: var(--unk-bg); color: var(--unk-ink); }
+.does { font-size: .86rem; max-width: 26ch; }
+.does.none { color: var(--off); }
+</style>
+<div class="wrap">
+  <h1>Watch Capability Check <small style="font-weight:400;color:var(--muted)">applies to Self Watch 0.0.6</small></h1>
+  <p class="lead">When the vívoactive 5 connects, it and the phone trade a list of features they support. The watch only asks for a feature, such as weather or location, when the phone says yes. For each feature: what each app tells the watch, and what each app actually does when the watch uses it.</p>
+  <div class="stats">
+    <div class="stat"><b>129</b><span>features in the list</span></div>
+    <div class="stat"><b>112</b><span>Gadgetbridge says yes</span></div>
+    <div class="stat"><b>49</b><span>Gadgetbridge actually does something with</span></div>
+    <div class="stat"><b>22</b><span>Self Watch 0.0.6 says yes</span></div>
+    <div class="stat"><b>28</b><span>Self Watch actually does something with</span></div>
+  </div>
+  <div class="note">
+    <p><strong>Watch column:</strong> the watch reports 63 features. Self Watch counts them but doesn't save which ones, so only the five proven by the logs are filled in. The Bluetooth capture will fill in the rest.</p>
+    <p><strong>Says vs does:</strong> saying yes only lets the watch ask. Gadgetbridge says yes to almost everything and has code for far fewer. Self Watch handles some things it doesn't announce, such as the fake Garmin sign-in.</p>
+    <p><strong>Garmin servers:</strong> neither app ever contacts Garmin for sign-in or weather; both answer on the phone. The one difference is GPS help: Gadgetbridge serves a satellite file stored on the phone, Self Watch fetches it live from Garmin's satellite server.</p>
+  </div>
+  <div class="tablebox">
+    <table>
+      <thead><tr><th>Feature</th><th>vívoactive 5 says</th><th>Gadgetbridge says</th><th>What Gadgetbridge does with it</th><th>Self Watch 0.0.6 says</th><th>What Self Watch does with it</th></tr></thead>
+      <tbody>
+<tr class="cat"><th colspan="6">Internet, Garmin servers and sign-in <span class="count">6</span></th></tr>
+<tr><td><code>HTTP_RAW_RESOURCE_REQUEST</code><div class="m">Watch sends web requests through the phone</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Answers on phone; Garmin blocked; others to internet if allowed</td><td><span class="pill yes">Yes</span></td><td class="does">Same, except GPS help fetched live from Garmin</td></tr>
+<tr><td><code>CONNECTIQ_HTTP</code><div class="m">Watch apps can use the phone&#x27;s internet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Watch apps to internet if allowed</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>OAUTH_CREDENTIALS</code><div class="m">Phone can give the watch Garmin sign-in tokens</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Fake sign-in tokens (if on); no Garmin</td><td><span class="pill no">No</span></td><td class="does">Same (if toggle on), but not announced</td></tr>
+<tr><td><code>CREDENTIALS_OAUTH2_SUPPORT</code><div class="m">Newer sign-in token format</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Covered by fake sign-in</td><td><span class="pill no">No</span></td><td class="does">Covered by fake sign-in</td></tr>
+<tr><td><code>GENERIC_CREDENTIALS</code><div class="m">Other stored credentials</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>GARMIN_CONNECT_SERVER</code><div class="m">Phone acts as the watch&#x27;s Garmin Connect server</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Connect calls answered on phone or blocked</td><td><span class="pill no">No</span></td><td class="does">Same, but not announced</td></tr>
+<tr class="cat"><th colspan="6">Location <span class="count">3</span></th></tr>
+<tr><td><code>LOCATION_UPDATE</code><div class="m">Phone sends its location to the watch</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Streams phone GPS (if on)</td><td><span class="pill no">No</span></td><td class="does">Nothing (ignores request)</td></tr>
+<tr><td><code>LOCATION_UPDATE_PROVIDER</code><div class="m">Phone is a location source for the watch</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Sends phone&#x27;s last location</td><td><span class="pill no">No</span></td><td class="does">Says &#x27;no location&#x27;</td></tr>
+<tr><td><code>GPS_EPHEMERIS_DOWNLOAD</code><div class="m">Old-style satellite data download</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Off</td></tr>
+<tr class="cat"><th colspan="6">Weather <span class="count">3</span></th></tr>
+<tr><td><code>WEATHER_CONDITIONS</code><div class="m">Phone pushes current weather and forecast</div></td><td><span class="pill no">No (log: weather push refused)</span></td><td><span class="pill yes">Yes</span></td><td class="does">Pushes Breezy weather</td><td><span class="pill yes">Yes</span></td><td class="does">Same (vívoactive 5 refuses push)</td></tr>
+<tr><td><code>WEATHER_ALERTS</code><div class="m">Phone pushes severe-weather alerts</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>WIND_DATA_APP_SUPPORT</code><div class="m">Wind data for watch apps</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Wind from weather data</td><td><span class="pill no">No</span></td><td class="does">Empty wind answer</td></tr>
+<tr class="cat"><th colspan="6">Sync and files <span class="count">12</span></th></tr>
+<tr><td><code>CONNECT_MOBILE_FIT_LINK</code><div class="m">Phone takes the watch&#x27;s activity files</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Downloads FIT files</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>SYNC</code><div class="m">Watch and phone sync files</div></td><td><span class="pill yes">Yes (in use)</span></td><td><span class="pill yes">Yes</span></td><td class="does">Syncs files</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>DEVICE_INITIATES_SYNC</code><div class="m">Watch may start a sync itself</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Accepts watch syncs</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>HOST_INITIATED_SYNC_REQUESTS</code><div class="m">Phone may ask the watch to sync</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Asks watch to sync</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>EXPLICIT_ARCHIVE</code><div class="m">Phone marks files received so the watch frees space</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Marks files archived</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>SYNC_2</code><div class="m">Newer sync protocol</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">New sync (if on)</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>FEATURE_CAPABILITIES_EXCHANGE</code><div class="m">Newer, richer feature exchange</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>SIMPLE_SETUP_FEATURE_LIST</code><div class="m">Feature list used during setup</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>GARMIN_DEVICE_INFO_FILE_TYPE</code><div class="m">Watch can send its device-info file</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>STOP_SYNC_AFTER_SOFTWARE_UPDATE</code><div class="m">Pause sync after a firmware update</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>EXPLORE_SYNC</code><div class="m">Garmin Explore maps and waypoints</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Explore sync (if on)</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>NAVIGATION_SYNC</code><div class="m">Saved navigation data</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr class="cat"><th colspan="6">Connection and pairing <span class="count">6</span></th></tr>
+<tr><td><code>MULTI_LINK_SERVICE</code><div class="m">Several data channels over one Bluetooth link</div></td><td><span class="pill yes">Yes (in use)</span></td><td><span class="pill yes">Yes</span></td><td class="does">Uses it</td><td><span class="pill yes">Yes</span></td><td class="does">Uses it</td></tr>
+<tr><td><code>CURRENT_TIME_REQUEST_SUPPORT</code><div class="m">Watch can ask the phone for the time</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Sends phone time</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>REQUEST_PAIR_FLOW</code><div class="m">Watch can ask the phone to start pairing</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>DEEP_LINKING</code><div class="m">Watch opens a screen in the phone app</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>WIFI_SETUP</code><div class="m">Phone sets up the watch&#x27;s Wi-Fi</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>LTE_SUPPORT</code><div class="m">Watch has its own cellular link</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr class="cat"><th colspan="6">Notifications, calls and messages <span class="count">7</span></th></tr>
+<tr><td><code>GNCS</code><div class="m">Phone notifications on the watch</div></td><td><span class="pill yes">Yes (in use)</span></td><td><span class="pill yes">Yes</span></td><td class="does">Notifications and calls</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>CALENDAR</code><div class="m">Calendar events on the watch</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Phone calendar events</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>SMS_NOTIFICATIONS</code><div class="m">Text replies from the watch</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">SMS quick replies</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CUSTOM_CANNED_TEXT_LIST_SUPPORT</code><div class="m">Your own quick-reply texts</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Custom quick replies</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CONTACTS_SUPPORT</code><div class="m">Contacts for calls and replies</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Contacts set up in Gadgetbridge</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>DEVICE_MESSAGES</code><div class="m">Messages between watch and phone</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Push messages</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>INSTANT_INPUT</code><div class="m">Quick input from the phone</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr class="cat"><th colspan="6">Music and find <span class="count">6</span></th></tr>
+<tr><td><code>BASIC_MUSIC_CONTROLS</code><div class="m">Play, pause and skip from the watch</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Media controls</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>ADVANCED_MUSIC_CONTROLS</code><div class="m">Volume and track info</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Track info, volume</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>FIND_MY_PHONE</code><div class="m">Ring the phone from the watch</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Rings phone</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>FIND_MY_WATCH</code><div class="m">Ring the watch from the phone</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Rings watch</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>CIQ_AUDIO_CONTENT_PROVIDER</code><div class="m">Music apps that load songs onto the watch</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>ANTI_THEFT_ALARM</code><div class="m">Alarm if the watch is taken</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr class="cat"><th colspan="6">Connect IQ apps <span class="count">8</span></th></tr>
+<tr><td><code>CONNECTIQ_SETTINGS</code><div class="m">Watch app settings from the phone</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">App settings</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>CONNECTIQ_WATCH_APP_DOWNLOAD</code><div class="m">Install watch apps</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Installs apps</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>CONNECTIQ_WIDGET_DOWNLOAD</code><div class="m">Install widgets and glances</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Installs apps</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>CONNECTIQ_WATCH_FACE_DOWNLOAD</code><div class="m">Install watch faces</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Installs apps</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>CONNECTIQ_DATA_FIELD_DOWNLOAD</code><div class="m">Install data fields</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Installs apps</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>CONNECTIQ_APP_MANAGEMENT</code><div class="m">List and delete watch apps</div></td><td><span class="pill yes">Yes (in use)</span></td><td><span class="pill yes">Yes</span></td><td class="does">Lists, deletes apps</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>LAUNCH_REMOTE_CIQ_APP_SUPPORT</code><div class="m">Open a watch app from the phone</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Opens watch apps</td><td><span class="pill yes">Yes</span></td><td class="does">Same</td></tr>
+<tr><td><code>TOYSTORE_MOBILE</code><div class="m">Garmin&#x27;s app store on the phone</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr class="cat"><th colspan="6">Workouts, sports and training <span class="count">17</span></th></tr>
+<tr><td><code>WORKOUT_DOWNLOAD</code><div class="m">Send workouts to the watch</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Sends workouts</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>COURSE_DOWNLOAD</code><div class="m">Send courses and routes</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Sends routes</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>REALTIME_SETTINGS</code><div class="m">Change watch settings live from the phone</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Live watch settings</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>SPORT_GENERIC</code><div class="m">Sport profile: generic</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Sport for sent workouts</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>SPORT_RUNNING</code><div class="m">Sport profile: running</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Sport for sent workouts</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>SPORT_CYCLING</code><div class="m">Sport profile: cycling</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Sport for sent workouts</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>SPORT_TRANSITION</code><div class="m">Sport profile: transition</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Sport for sent workouts</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>SPORT_FITNESS_EQUIPMENT</code><div class="m">Sport profile: gym equipment</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Sport for sent workouts</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>SPORT_SWIMMING</code><div class="m">Sport profile: swimming</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Sport for sent workouts</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>SPORT_STRENGTH</code><div class="m">Sport profile: strength</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Sport for sent workouts</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>SPORT_CARDIO</code><div class="m">Sport profile: cardio</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Sport for sent workouts</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>HSA_SUPPORT</code><div class="m">Health snapshot</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>HSA_FEATURE_MESSAGE</code><div class="m">Health snapshot messages</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>SPORT_PROFILE_SETUP</code><div class="m">Set up sport profiles from the phone</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>SEGMENTS</code><div class="m">Segments</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Sends segments</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>WAYPOINT_TRANSFER</code><div class="m">Send waypoints</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">Sends waypoints</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>TRUEUP</code><div class="m">Merge activity data across Garmin devices</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr class="cat"><th colspan="6">Audio prompts (spoken by the phone) <span class="count">7</span></th></tr>
+<tr><td><code>AUDIO_PROMPT_LAP</code><div class="m">Phone speaks lap times</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>AUDIO_PROMPT_PACE_SPEED</code><div class="m">Phone speaks pace</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>AUDIO_PROMPT_HEART_RATE</code><div class="m">Phone speaks heart rate</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>AUDIO_PROMPT_POWER</code><div class="m">Phone speaks power</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>AUDIO_PROMPT_NAVIGATION</code><div class="m">Phone speaks directions</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>AUDIO_PROMPT_CADENCE</code><div class="m">Phone speaks cadence</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>AUDIO_PROMPTS_SPEECH</code><div class="m">Phone speech engine for prompts</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr class="cat"><th colspan="6">Safety, tracking and sharing <span class="count">10</span></th></tr>
+<tr><td><code>INCIDENT_DETECTION</code><div class="m">Crash or fall detection texts a contact</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>INCIDENT_DETECT_AND_ASSISTANCE</code><div class="m">Incident detection plus assistance</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>LIVETRACK</code><div class="m">Share your live position online</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Off</td></tr>
+<tr><td><code>LIVETRACK_AUTO_START</code><div class="m">Start LiveTrack with each activity</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Off</td></tr>
+<tr><td><code>LIVETRACK_MESSAGING</code><div class="m">Messages to LiveTrack viewers</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>GROUP_LIVETRACK</code><div class="m">Group LiveTrack</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>DEVICE_DRIVEN_LIVETRACK_SUPPORT</code><div class="m">Watch-driven LiveTrack</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>LIVE_TRACK_COURSE_SHARING</code><div class="m">Share a course in LiveTrack</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>EVENT_SHARING</code><div class="m">Share events</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>INREACH</code><div class="m">inReach satellite messaging</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr class="cat"><th colspan="6">Payments and firmware <span class="count">6</span></th></tr>
+<tr><td><code>FITPAY</code><div class="m">Garmin Pay</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>UNION_PAY</code><div class="m">UnionPay</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>UNION_PAY_INTERNATIONAL</code><div class="m">UnionPay International</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>IPASS</code><div class="m">iPASS transit card</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>DELTA_SOFTWARE_UPDATE_FILES</code><div class="m">Firmware update files</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>DELTA_SOFTWARE_UPDATES</code><div class="m">Firmware updates</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr class="cat"><th colspan="6">Golf, ECG and other devices <span class="count">9</span></th></tr>
+<tr><td><code>SAMD</code><div class="m">Heart (ECG) recordings</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does">ECG download (if on)</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>GOLF_FIT_LINK</code><div class="m">Golf app link</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>VIVOKID_JR_FIT_LINK</code><div class="m">vívofit jr. link</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>GOLF_COURSE_DOWNLOAD</code><div class="m">Golf courses</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>GOLF_9_PLUS_9</code><div class="m">Golf 9+9</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>SWING_SENSOR</code><div class="m">Golf swing sensor</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>SWING_SENSOR_REMOTE</code><div class="m">Swing sensor remote</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>HANDS_CALIBRATION</code><div class="m">Analog watch hands calibration</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>HAND_CALIBRATION_IMG_DETECT</code><div class="m">Hands calibration by camera</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr class="cat"><th colspan="6">Unnamed flags <span class="count">29</span></th></tr>
+<tr><td><code>CAPABILITY_100</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_101</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_102</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_103</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_104</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_105</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_106</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_107</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_108</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_109</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_110</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_111</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_112</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_113</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_114</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_115</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_116</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_117</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_118</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_119</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill no">No</span></td><td class="does none">Off</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_120</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_121</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_122</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_123</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_124</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_125</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_126</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_127</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+<tr><td><code>CAPABILITY_128</code><div class="m">No public name yet</div></td><td><span class="pill unk">Not captured</span></td><td><span class="pill yes">Yes</span></td><td class="does none">Nothing</td><td><span class="pill no">No</span></td><td class="does none">Nothing</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+</html>

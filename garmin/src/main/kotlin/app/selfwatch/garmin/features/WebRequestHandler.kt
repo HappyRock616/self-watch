@@ -20,6 +20,7 @@ import app.selfwatch.garmin.session.GarminCapability
 import app.selfwatch.garmin.session.GarminSessionContext
 import app.selfwatch.garmin.session.GfdiHandler
 import app.selfwatch.model.log.SwLog
+import app.selfwatch.model.watch.WatchAsk
 import app.selfwatch.model.result.Outcome
 import app.selfwatch.model.result.SwError
 import app.selfwatch.model.watch.CiqValue
@@ -78,6 +79,7 @@ public class WebRequestHandler(
     private val maxPending: Int = 16,
     private val defaultMaxResponse: Int = DEFAULT_MAX_RESPONSE,
     private val weatherWeb: WeatherWeb? = null,
+    private val contactsWeb: ContactsWeb? = null,
 ) : GfdiHandler {
     private class Pending(
         val session: GarminSessionContext,
@@ -135,7 +137,7 @@ public class WebRequestHandler(
         }
     }
 
-    private fun onHttp(http: HttpService, pbRequestId: Int, session: GarminSessionContext): PbResult? {
+    private suspend fun onHttp(http: HttpService, pbRequestId: Int, session: GarminSessionContext): PbResult? {
         val caps = session.capabilities
         // Garmin's own servers are never contacted. Answer at once, in the same turn as the status, with "timed out"
         // as Gadgetbridge does: the watch sends a burst of these on every connect (weather, app store, push tokens)
@@ -171,6 +173,20 @@ public class WebRequestHandler(
                     return PbResult.Reply(Smart.newBuilder().setConnectIqHttpService(reply).build())
                 }
             }
+            // The watch's contacts request is answered on the phone with the contacts the user picked (protobuf).
+            // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/ContactsInterceptor.java
+            val cw = contactsWeb
+            if (cw != null && http.hasRawResourceRequest() && cw.supports(url)) {
+                val r = http.rawResourceRequest
+                val accept = r.headersList.firstOrNull { it.key.equals("accept", ignoreCase = true) }?.value
+                val body = cw.answer(url, accept)
+                if (body != null) {
+                    SwLog.i(TAG, "contacts request answered on the phone: ${safeUrl(url)}")
+                    val gzip = r.headersList.any { it.key.equals("accept-encoding", ignoreCase = true) && it.value.contains("gzip") }
+                    val reply = answer(Pending(session, pbRequestId, null, r, gzip), WatchCommand.WebResponse(0, 200, body, ContactsWeb.CONTENT_TYPE))
+                    return PbResult.Reply(Smart.newBuilder().setConnectIqHttpService(reply).build())
+                }
+            }
             // Weather requests are answered from the latest forecast (HTTP 200 JSON), as the reference's
             // WeatherInterceptor does; without weather they fall through to "timed out" below.
             // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/HttpHandler.java:60-70 (WeatherInterceptor first),
@@ -178,6 +194,8 @@ public class WebRequestHandler(
             val ww = weatherWeb
             if (ww != null && ww.supports(url)) {
                 val json = ww.answer(url)
+                session.emit(WatchEvent.WatchAsked(WatchAsk.WEATHER, json != null, if (json != null) "forecast" else null))
+                if (json == null) SwLog.i(TAG, "weather request, but no forecast to answer with: ${safeUrl(url)}")
                 if (json != null) {
                     SwLog.i(TAG, "weather request answered on the phone: ${safeUrl(url)}")
                     val p = if (http.hasRawResourceRequest()) {
@@ -477,15 +495,6 @@ public class WebRequestHandler(
         private fun safeUrl(url: String): String = url.substringBefore('?').substringBefore('#')
 
         /** True for Garmin's servers (`*.garmin.com`, `*.garmin.cn`, `*.dciwx.com`), the domains Gadgetbridge never contacts. */
-        public fun isGarminHost(url: String): Boolean {
-            val host = try {
-                java.net.URI(url).host
-            } catch (e: java.net.URISyntaxException) {
-                null
-            }?.lowercase(java.util.Locale.ROOT) ?: return false
-            return GARMIN_DOMAINS.any { host == it || host.endsWith(".$it") }
-        }
-
-        private val GARMIN_DOMAINS = listOf("garmin.com", "garmin.cn", "dciwx.com")
+        public fun isGarminHost(url: String): Boolean = app.selfwatch.model.net.GarminHosts.isGarminUrl(url)
     }
 }

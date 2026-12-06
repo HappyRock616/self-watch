@@ -185,6 +185,8 @@ class HcMappingTest {
         val (session, stages) = HcMapping.sleepFrom(sl, 9)
         assertEquals(3600L, session.endSec)
         assertEquals(listOf(SleepStage.LIGHT, SleepStage.UNMEASURABLE, SleepStage.DEEP), stages.map { it.stage })
+        // Stored as end markers, like the watch's: light until 1000, a gap until 1200, deep until 3600.
+        assertEquals(listOf(1000L, 1200L, 3600L), stages.map { it.tSec })
 
         val ex = ExerciseSessionRecord.Builder(origin("x"), Instant.ofEpochSecond(0), Instant.ofEpochSecond(900),
             ExerciseSessionType.EXERCISE_SESSION_TYPE_BIKING).build()

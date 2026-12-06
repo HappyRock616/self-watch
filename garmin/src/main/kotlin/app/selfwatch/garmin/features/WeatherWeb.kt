@@ -11,12 +11,11 @@ import app.selfwatch.model.time.Clock
 import app.selfwatch.model.time.Day
 import app.selfwatch.model.watch.CiqValue
 import app.selfwatch.model.watch.WatchCommand
-import app.selfwatch.model.watch.WeatherCondition
 import app.selfwatch.model.watch.WeatherDay
+import app.selfwatch.model.watch.WeatherNow
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLDecoder
-import kotlin.math.roundToInt
 
 /** The latest [WatchCommand.Weather] the app gave, shared by [WeatherHandler] (FIT push) and [WeatherWeb] (web answers). */
 public class LatestWeather {
@@ -28,15 +27,14 @@ public class LatestWeather {
 /**
  * Answers the watch's own weather web requests on the phone, as Gadgetbridge's WeatherInterceptor does: requests to
  * `api.gcs.garmin.com`, `api.gcs.garmin.cn` or `cache.dciwx.com` whose path starts with `/weather/` get HTTP 200 JSON
- * built from [LatestWeather]; [answer] returns null (the watch hears "timed out") when there is no weather yet, for an
- * unknown weather path, or for pointWinds in a format other than JSON.
+ * built from [LatestWeather], and are never sent to Garmin; [answer] returns null (the watch hears "timed out") when
+ * there is no weather yet, for an unknown weather path, or for pointWinds in a format other than JSON.
  *
  * Paths: `/weather/v1|v2/current`, `/weather/v1|v2/forecast/day`, `/weather/v1|v2/forecast/hour` and
- * `/weather/pointWinds`. Self Watch has no hourly forecast, so the hourly answer is `[]` and pointWinds has no
- * winds, exactly what the reference sends when its hourly list is empty. Values the model does not hold are left out
- * of the JSON (the reference's classes declare them nullable and Gson omits nulls) rather than sent as the
- * reference's zero defaults (0 K would show as -273 °C); the wind object is always present, with the reference's 0
- * defaults when unknown.
+ * `/weather/pointWinds`, with the reference's fields, units and field order. One difference: a value the weather app
+ * did not send is left out of the JSON (the reference's classes declare them nullable and Gson omits nulls) rather
+ * than sent as the reference's zero default (0 K would show as -273 °C). The wind object is always present, with the
+ * reference's 0 defaults when unknown.
  *
  * Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/WeatherInterceptor.java (whole file)
  */
@@ -54,6 +52,8 @@ public class WeatherWeb(private val latest: LatestWeather, private val clock: Cl
         // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/WeatherInterceptor.java:78-83 (no weather → null)
         val w = latest.current ?: return null
         val query = query(uri.rawQuery)
+        val n = w.now
+        val nowCode = WeatherCodes.owm(n.conditionCode, n.condition)
         val json: Any = when (val path = uri.path ?: "") {
             // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/WeatherInterceptor.java:87-111
             "/weather/v1/forecast/day", "/weather/v2/forecast/day" -> {
@@ -62,7 +62,7 @@ public class WeatherWeb(private val latest: LatestWeather, private val clock: Cl
                 val tempUnit = query["tempUnit"] ?: "CELSIUS"
                 val speedUnit = query["speedUnit"] ?: "KILOMETERS_PER_HOUR"
                 val zone = clock.zone()
-                val today = Day.of(w.now.tSec, zone)
+                val today = Day.of(n.tSec, zone)
                 val todayForecast = w.days.firstOrNull { it.day == today }
                 // The reference's forecasts are the days after today, in order (WeatherSpec.kt:69-71).
                 val forecasts = w.days.filter { it.day > today }.sortedBy { it.day }
@@ -70,55 +70,89 @@ public class WeatherWeb(private val latest: LatestWeather, private val clock: Cl
                 // Today from the current values (Ref: Gadgetbridge 160beab41 model/WeatherSpec.kt:234-249 todayAsDaily).
                 out.add(
                     day(
-                        version, today, todayForecast?.minC10, todayForecast?.maxC10, w.now.condition, todayForecast?.precipPct,
-                        w.now.windKmhX10, w.now.windDeg, w.now.humidityPct, tempUnit, speedUnit,
+                        version, today, todayForecast?.minC10, todayForecast?.maxC10, nowCode,
+                        n.precipPct ?: todayForecast?.precipPct, n.sunriseSec, n.sunsetSec,
+                        n.windKmhX10, n.windDeg, n.humidityPct, n, tempUnit, speedUnit,
                     ),
                 )
-                // The reference adds min(duration, forecasts) - 1 more days (so today plus duration - 1 at most).
+                // The reference adds min(duration, forecasts) - 1 more days (so today plus duration - 1 at most), each
+                // dated the forecast's day plus one more day (Calendar.add(DAY_OF_MONTH, 1)).
                 for (i in 0 until minOf(duration, forecasts.size) - 1) {
                     val d: WeatherDay = forecasts[i]
-                    // Daily wind is not in the model: the reference's Daily defaults (0 km/h, 0°) apply.
-                    out.add(day(version, d.day, d.minC10, d.maxC10, d.condition, d.precipPct, null, null, null, tempUnit, speedUnit))
+                    out.add(
+                        day(
+                            version, today.plusDays(i + 1), d.minC10, d.maxC10, WeatherCodes.owm(d.conditionCode, d.condition),
+                            d.precipPct, d.sunriseSec, d.sunsetSec, d.windKmhX10, d.windDeg, d.humidityPct, n, tempUnit, speedUnit,
+                        ),
+                    )
                 }
                 out
             }
-            // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/WeatherInterceptor.java:112-139
-            // (one entry per hourly forecast; Self Watch has none, so the list is empty)
-            "/weather/v1/forecast/hour", "/weather/v2/forecast/hour" -> emptyList<Any>()
+            // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/WeatherInterceptor.java:112-139, 259-298
+            "/weather/v1/forecast/hour", "/weather/v2/forecast/hour" -> {
+                val duration = num(query, "duration", 13).toInt()
+                val speedUnit = query["speedUnit"] ?: "METERS_PER_SECOND"
+                val tempUnit = query["tempUnit"] ?: "CELSIUS"
+                // Air quality comes from the current conditions, as in the reference.
+                val air = n.airQuality?.let { WeatherCodes.aqiLevel(it.aqi) }
+                w.hours.take(maxOf(0, minOf(duration, w.hours.size))).map { h ->
+                    val code = WeatherCodes.owm(h.conditionCode, h.condition)
+                    linkedMapOf(
+                        "epochSeconds" to h.tSec.toInt(),
+                        "description" to WeatherCodes.text(code),
+                        "temp" to temperature(WeatherCodes.kelvin(h.tempC10), tempUnit),
+                        "precipProb" to h.precipPct,
+                        "wind" to wind(h.windKmhX10, h.windDeg, speedUnit),
+                        "icon" to garminIcon(code),
+                        "uvIndex" to h.uvIndex,
+                        "relativeHumidity" to h.humidityPct,
+                        "airQuality" to air,
+                    )
+                }
+            }
             // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/WeatherInterceptor.java:140-151, 300-333
             "/weather/v1/current", "/weather/v2/current" -> {
                 val tempUnit = query["tempUnit"] ?: "CELSIUS"
                 val speedUnit = query["speedUnit"] ?: "METERS_PER_SECOND"
-                val n = w.now
                 linkedMapOf(
                     "epochSeconds" to n.tSec.toInt(),
-                    "temperature" to temperature(kelvin(n.tempC10), tempUnit),
-                    // The reference sends the provider's condition text; the model has only the condition, so its
-                    // English label is sent (left out when unknown, as a null text is).
-                    "description" to owmCode(n.condition).let { OWM_LABELS[it] },
-                    "icon" to garminIcon(owmCode(n.condition)),
-                    "feelsLikeTemperature" to n.feelsLikeC10?.let { temperature(kelvin(it), tempUnit) },
-                    "dewPoint" to null, // not in the model
+                    "temperature" to temperature(WeatherCodes.kelvin(n.tempC10), tempUnit),
+                    // The weather app's own text, as the reference; forecasts stored before 0.0.7 have none, so the
+                    // English text for the condition code is sent.
+                    "description" to (n.conditionText ?: WeatherCodes.text(nowCode).ifEmpty { null }),
+                    "icon" to garminIcon(nowCode),
+                    "feelsLikeTemperature" to n.feelsLikeC10?.let { temperature(WeatherCodes.kelvin(it), tempUnit) },
+                    "dewPoint" to n.dewPointC10?.let { temperature(WeatherCodes.kelvin(it), tempUnit) },
                     "relativeHumidity" to n.humidityPct,
                     "wind" to wind(n.windKmhX10, n.windDeg, speedUnit),
                     "locationName" to n.location,
-                    "visibility" to null, // not in the model
-                    "pressure" to null, // not in the model
+                    "visibility" to n.visibilityM?.let { value(it, "METER") },
+                    // millibar × 0.02953 = inches of mercury (float × double, as the reference).
+                    "pressure" to n.pressureMb?.let { value(it.toDouble() * 0.02953, "INCHES_OF_MERCURY") },
                     // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/WeatherInterceptor.java:330 (always 0)
                     "pressureChange" to value(0f, "INCHES_OF_MERCURY"),
-                    "cloudCoverage" to null, // not in the model
+                    "cloudCoverage" to n.cloudCoverPct,
                 )
             }
-            // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/WeatherInterceptor.java:158-168, 375-408
-            // (winds come from the hourly forecast, which Self Watch does not have, so W is empty)
+            // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/WeatherInterceptor.java:158-168, 375-426
+            // (winds from the first four hours of the hourly forecast, in knots, gusts = speed × 1.47)
             "/weather/pointWinds" -> {
                 if ((query["rspFmt"] ?: "json") != "json") return null
+                val t0 = w.hours.firstOrNull()?.tSec ?: 0L
                 linkedMapOf(
                     "CcPointWinds" to linkedMapOf(
-                        "i" to w.now.tSec.toInt(),
+                        "i" to n.tSec.toInt(),
                         "lat" to num(query, "lat", 0).toFloat(),
                         "lon" to num(query, "lon", 0).toFloat(),
-                        "W" to emptyList<Any>(),
+                        "W" to w.hours.take(4).map { h ->
+                            val knots = ((h.windKmhX10 ?: 0) / 10f) / 1.852f
+                            linkedMapOf(
+                                "t" to (h.tSec - t0).toInt(),
+                                "s" to knots,
+                                "d" to (h.windDeg ?: 0),
+                                "g" to knots * 1.47f,
+                            )
+                        },
                     ),
                 )
             }
@@ -134,30 +168,39 @@ public class WeatherWeb(private val latest: LatestWeather, private val clock: Cl
         date: Day,
         minC10: Int?,
         maxC10: Int?,
-        condition: WeatherCondition,
+        code: Int,
         precipPct: Int?,
+        sunriseSec: Long?,
+        sunsetSec: Long?,
         windKmhX10: Int?,
         windDeg: Int?,
         humidityPct: Int?,
+        now: WeatherNow,
         tempUnit: String,
         speedUnit: String,
     ): Map<String, Any?> {
         val dow = date.toLocalDate().dayOfWeek.value // 1 Monday .. 7 Sunday
-        val code = owmCode(condition)
-        val label = OWM_LABELS[code] ?: "" // WeatherMapper.getConditionString: "" for an unknown code
+        val label = WeatherCodes.text(code) // WeatherMapper.getConditionString: "" for an unknown code
+        // The weather app's sunrise and sunset when it sent both, else computed for the day (the reference computes
+        // at the phone's last known location; Self Watch uses the forecast's position). Left out when neither works.
+        val sun: Pair<Long, Long>? = if (sunriseSec != null && sunsetSec != null) {
+            sunriseSec to sunsetSec
+        } else {
+            val lat = now.latitude
+            val lon = now.longitude
+            if (lat != null && lon != null) WeatherCodes.sunTimes(date.toLocalDate(), clock.zone(), lat, lon) else null
+        }
         return linkedMapOf(
             // v2: 1 Monday .. 7 Sunday (BLETypeConversions.dayOfWeekToRawBytes); v1: 1 Sunday (Calendar.DAY_OF_WEEK).
             "dayOfWeek" to if (version == 2) dow else dow % 7 + 1,
             "description" to label,
             "summary" to label,
-            "high" to maxC10?.let { temperature(kelvin(it), tempUnit) },
-            "low" to minC10?.let { temperature(kelvin(it), tempUnit) },
+            "high" to maxC10?.let { temperature(WeatherCodes.kelvin(it), tempUnit) },
+            "low" to minC10?.let { temperature(WeatherCodes.kelvin(it), tempUnit) },
             "precipProb" to precipPct,
             "icon" to garminIcon(code),
-            // Sunrise and sunset: the model has none and no location to compute them, so they are left out (the
-            // reference leaves them out too when its solar calculation finds no rise or set).
-            "epochSunrise" to null,
-            "epochSunset" to null,
+            "epochSunrise" to sun?.first?.toInt(),
+            "epochSunset" to sun?.second?.toInt(),
             "wind" to wind(windKmhX10, windDeg, speedUnit),
             "humidity" to humidityPct,
         )
@@ -202,12 +245,6 @@ public class WeatherWeb(private val latest: LatestWeather, private val clock: Cl
         fun num(query: Map<String, String>, key: String, default: Int): Double =
             query[key]?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: default.toDouble()
 
-        /**
-         * °C ×10 back to the whole Kelvin the reference's WeatherSpec holds. The service's relay makes °C ×10 from
-         * whole Kelvin as round(K × 10 − 2731.5), so this gives back the same Kelvin.
-         */
-        fun kelvin(c10: Int): Int = ((c10 + 2731.5) / 10.0).roundToInt()
-
         // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/WeatherInterceptor.java:437-450
         fun temperature(kelvin: Int, unit: String): Map<String, Any?> = when (unit) {
             "FAHRENHEIT" -> value((kelvin - 273.15) * (9.0 / 5.0) + 32.0, "FAHRENHEIT")
@@ -231,33 +268,6 @@ public class WeatherWeb(private val latest: LatestWeather, private val clock: Cl
             val index = Math.round((d % 360).toDouble() / 45).toInt()
             return arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[index % 8]
         }
-
-        /**
-         * The OpenWeatherMap code for a model condition (the codes the service's relay maps from); UNKNOWN is 3200,
-         * WeatherSpec's default currentConditionCode (Ref: Gadgetbridge 160beab41 model/WeatherSpec.kt:45).
-         */
-        fun owmCode(c: WeatherCondition): Int = when (c) {
-            WeatherCondition.CLEAR -> 800
-            WeatherCondition.PARTLY_CLOUDY -> 801
-            WeatherCondition.CLOUDY -> 804
-            WeatherCondition.RAIN -> 501
-            WeatherCondition.SHOWERS -> 521
-            WeatherCondition.THUNDER -> 211
-            WeatherCondition.SNOW -> 601
-            WeatherCondition.SLEET -> 611
-            WeatherCondition.FOG -> 741
-            WeatherCondition.HAZE -> 721
-            WeatherCondition.WINDY -> 905
-            WeatherCondition.UNKNOWN -> 3200
-        }
-
-        // English labels for those codes. Ref: Gadgetbridge 160beab41 model/weather/OwmCondition.kt and
-        // res/values/strings.xml (weather_condition_*), via WeatherMapper.getConditionString.
-        val OWM_LABELS = mapOf(
-            800 to "clear sky", 801 to "few clouds", 804 to "overcast clouds", 501 to "moderate rain",
-            521 to "shower rain", 211 to "thunderstorm", 601 to "snow", 611 to "sleet", 741 to "fog",
-            721 to "haze", 905 to "windy",
-        )
 
         // Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/WeatherInterceptor.java:482-630
         fun garminIcon(owm: Int): Int = when (owm) {

@@ -9,6 +9,9 @@ package app.selfwatch.devices
 
 import android.Manifest
 import android.content.Context
+import android.provider.Settings
+import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -30,6 +33,11 @@ import app.selfwatch.ble.pair.PairedDevice
 import app.selfwatch.ble.pair.Pairing
 import app.selfwatch.debug.DebugTools
 import app.selfwatch.graph
+import app.selfwatch.me.PermissionAction
+import app.selfwatch.me.PermissionKind
+import app.selfwatch.me.PermissionList
+import app.selfwatch.me.PrivacyActivity
+import app.selfwatch.db.Table
 import app.selfwatch.me.HelpFragment
 import app.selfwatch.model.device.ConnectionState
 import app.selfwatch.model.log.SwLog
@@ -45,6 +53,15 @@ import app.selfwatch.ui.components.SwCard
 import app.selfwatch.ui.format.Fmt
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.time.ZoneId
@@ -68,6 +85,22 @@ class DevicesFragment : TabFragment(R.layout.fragment_devices, R.menu.menu_devic
 
     private val pairing: Pairing by lazy { Pairing(requireActivity()) }
 
+    private var statusCard: WatchStatusCard? = null
+
+    /** Bumped to re-read the status lights (permission screens, the minute ticker). */
+    private val statusTick = MutableStateFlow(0L)
+
+    private val locationLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        // Denied for good (no dialog any more): App info, Permissions highlighted, is the way to allow it.
+        val ctx = context
+        if (ctx != null && result.values.none { it } && result.keys.none { shouldShowRequestPermissionRationale(it) }) {
+            PermissionList.openSettings(ctx, PermissionKind.LOCATION, PermissionAction.APP_DETAILS)
+        }
+        // The running watch service adds its location type once location is allowed.
+        if (ctx != null && result.values.any { it }) app.selfwatch.service.SyncCommands.start(ctx, app.selfwatch.service.SyncCommands.ACTION_START)
+        statusTick.value = statusTick.value + 1
+    }
+
     private lateinit var views: Views
     private var rows: Map<DeviceRow, ListRow> = emptyMap()
 
@@ -77,6 +110,7 @@ class DevicesFragment : TabFragment(R.layout.fragment_devices, R.menu.menu_devic
     private class Views(root: View) {
         val empty: EmptyState = root.findViewById(R.id.watch_empty)
         val emptyCard: SwCard = root.findViewById(R.id.watch_card)
+        val statusCard: SwCard = root.findViewById(R.id.watch_status_card)
         val cards: LinearLayout = root.findViewById(R.id.device_cards)
         val dataCard: SwCard = root.findViewById(R.id.data_card)
         val activity: ListRow = root.findViewById(R.id.data_activity)
@@ -121,6 +155,77 @@ class DevicesFragment : TabFragment(R.layout.fragment_devices, R.menu.menu_devic
             render(it)
             cards.show(it.devices, it.primaryId, it.busy)
         }
+        statusCard = WatchStatusCard(v.statusCard, { startActivity(Intent(requireContext(), WatchPermissionsActivity::class.java)) }) { onStatusAction(it) }
+        collectWhileStarted(statusLights()) { (watch, lights, now) ->
+            v.statusCard.isVisible = watch != null
+            if (watch != null) statusCard?.show(lights, now)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from Bluetooth, notification access or app settings: read the lights again.
+        statusTick.value = statusTick.value + 1
+    }
+
+    /**
+     * The status lights for the watch: re-read on every settings or device change (the service writes its
+     * signals as settings), when the screen comes back, and once a minute so "5 minutes ago" stays true.
+     */
+    private fun statusLights(): Flow<Triple<WatchCard?, List<WatchHealth.Light>, Long>> {
+        val ctx = requireContext().applicationContext
+        val db = requireContext().graph.db
+        val ticker = flow {
+            while (true) {
+                emit(Unit)
+                delay(STATUS_TICK_MS)
+            }
+        }
+        return combine(
+            vm.state.map { it.watch }.distinctUntilChanged(),
+            db.changes.observe(setOf(Table.SETTING, Table.DEVICE)).onStart { emit(Unit) },
+            statusTick,
+            ticker,
+        ) { watch, _, _, _ -> watch }
+            .conflate()
+            .map { watch ->
+                val now = System.currentTimeMillis() / 1000
+                if (watch == null) Triple(null, emptyList(), now) else Triple(watch, WatchHealth.lights(WatchStatusCard.inputs(ctx, db, watch, now)), now)
+            }
+    }
+
+    private fun onStatusAction(a: WatchHealth.Action) {
+        val ctx = requireContext()
+        when (a) {
+            WatchHealth.Action.BLUETOOTH_SETTINGS -> openSystem(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+            WatchHealth.Action.APP_SETTINGS -> PermissionList.openSettings(ctx, PermissionKind.NEARBY_DEVICES, PermissionAction.APP_DETAILS)
+            WatchHealth.Action.SYNC_NOW -> if (vm.syncNow()) toast(R.string.devices_sync_started) else toast(R.string.devices_service_refused)
+            WatchHealth.Action.WEATHER_PAGE -> Nav.open(this, WeatherFragment())
+            WatchHealth.Action.NOTIFICATION_ACCESS -> {
+                if (!openSystem(AndroidPermissionChecker.notificationAccessIntent(ctx))) {
+                    openSystem(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+            }
+            WatchHealth.Action.NOTIFICATION_PAGE -> Nav.open(this, NotificationSettingsFragment())
+            WatchHealth.Action.PRIVACY -> startActivity(Intent(ctx, PrivacyActivity::class.java))
+            WatchHealth.Action.LOCATION_PERMISSION -> locationLauncher.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            )
+            WatchHealth.Action.CONNECT -> {
+                val s = vm.state.value
+                val d = s.devices.firstOrNull { it.id == s.watch?.id } ?: return
+                if (!d.wanted) lifecycleScope.launch { vm.toggle(d) }
+            }
+        }
+    }
+
+    /** Opens a system screen; false when this phone has none. */
+    private fun openSystem(intent: Intent): Boolean = try {
+        startActivity(intent)
+        true
+    } catch (e: ActivityNotFoundException) {
+        SwLog.w(TAG, "no screen for ${intent.action}", e)
+        false
     }
 
     override fun onMenuItem(item: MenuItem): Boolean = when (item.itemId) {
@@ -261,6 +366,9 @@ class DevicesFragment : TabFragment(R.layout.fragment_devices, R.menu.menu_devic
     /** Text helpers (pure, for tests). */
     companion object {
         private const val TAG = "DevicesFragment"
+
+        /** How often the status lights re-read while the page shows (keeps "5 minutes ago" true). */
+        private const val STATUS_TICK_MS = 60_000L
 
         /** Fragment result asking Devices to remove the watch (sent by Watch settings). */
         const val REQUEST_REMOVE: String = "devices.remove"

@@ -19,26 +19,44 @@
     </plurals>
 
     <!-- Privacy center -->
-    <string name="privacy_today_title">Today</string>
-    <string name="privacy_promise_title">Our promise</string>
+    <string name="privacy_promise_title">Privacy</string>
     <string-array name="privacy_promises">
-        <item>No account, no ads, no analytics, no crash reports sent anywhere.</item>
+        <item>No account, ads or analytics.</item>
         <item>Your health data stays on this phone unless you export it.</item>
-        <item>Nothing goes out unless its switch in the Privacy center is on. Only food list updates, watch app requests, GPS help and this-phone requests start on.</item>
-        <item>Every request is listed in Network activity: when, where, and how much.</item>
-        <item>The food list is built into the app, so the internet can stay off completely.</item>
+        <item>Garmin\'s servers are always blocked.</item>
+        <item>Nothing comes in or goes out unless you allow it in the Privacy center.</item>
     </string-array>
-    <string name="privacy_switches_title">Internet switches</string>
-    <string name="privacy_switches_help">Each switch says what it sends. Turn off anything you don\'t want; a blocked feature still works offline where it can.</string>
-    <string name="privacy_weather_title">Weather (offline)</string>
-    <string name="privacy_weather_help">Weather comes from a weather app on this phone, so it needs no internet switch. Change it in Devices → Weather.</string>
-    <string name="privacy_weather_row">Local weather</string>
-    <string name="privacy_weather_off">Off: no weather is sent to the watch.</string>
-    <string name="privacy_weather_no_app">On, but no compatible weather app is installed.</string>
-    <string name="privacy_weather_waiting">On. %1$s is installed but hasn\'t sent a forecast yet.</string>
-    <string name="privacy_weather_ok">On. Last forecast %1$s.</string>
-    <string name="privacy_weather_state_on">On</string>
-    <string name="privacy_weather_state_off">Off</string>
+    <string name="privacy_now_title">Right now</string>
+    <string name="privacy_now_internet_none">Nothing from the internet in the last 24 hours.</string>
+    <string name="privacy_now_internet">From the internet in the last 24 hours: %1$s.</string>
+    <string name="privacy_now_local_none">Nothing from other apps on this phone.</string>
+    <string name="privacy_now_local">From this phone: %1$s.</string>
+    <string name="privacy_internet_title">From the internet</string>
+    <string name="privacy_internet_help">Each switch turns its source off.</string>
+    <string name="privacy_local_title">From this phone</string>
+    <string name="privacy_local_help">Other apps and Android data. Each says what turns it off.</string>
+    <string name="privacy_last_used">Last used %1$s</string>
+    <string name="privacy_never_used">Not used yet</string>
+    <string name="privacy_off">Off</string>
+    <string name="privacy_on">On</string>
+    <string name="privacy_turn_off">Turn off: %1$s</string>
+    <string name="privacy_src_weather">Weather app</string>
+    <string name="privacy_src_weather_from">%1$s, last forecast %2$s</string>
+    <string name="privacy_src_weather_waiting">%1$s, no forecast yet</string>
+    <string name="privacy_src_weather_none">No weather app installed</string>
+    <string name="privacy_src_weather_off">Devices → Weather</string>
+    <string name="privacy_src_location">Location</string>
+    <string name="privacy_src_location_what">Phone position, for the watch</string>
+    <string name="privacy_src_location_off">Location permission, or Devices → Watch settings</string>
+    <string name="privacy_src_calendar">Calendar</string>
+    <string name="privacy_src_calendar_what">Upcoming events, for the watch</string>
+    <string name="privacy_src_calendar_off">Calendar permission, or Devices → Notifications</string>
+    <string name="privacy_src_contacts">Contacts</string>
+    <string name="privacy_src_contacts_what">Caller names, for the watch</string>
+    <string name="privacy_src_contacts_off">Contacts permission</string>
+    <string name="privacy_src_hc">Health Connect</string>
+    <string name="privacy_src_hc_what">Weight, food, workouts, sleep and steps from other apps</string>
+    <string name="privacy_src_hc_off">Health Connect permission below, or Me → Data and backups</string>
     <string name="privacy_permissions_title">Permissions</string>
     <string name="privacy_permissions_help">Tap a permission to allow it, or to open the Android page where you can change it.</string>
     <string name="privacy_manage">Open Android settings</string>
@@ -49,17 +67,17 @@
     <string name="privacy_perm_tap_revoke">Tap to change it in Android settings</string>
 
     <string name="net_food_data">Food list updates</string>
-    <string name="net_food_data_help">Checks GitHub for a newer food list when you ask in Me › Food data, on Wi-Fi only. The food list itself is built into the app. Sends nothing about you, only the download request.</string>
+    <string name="net_food_data_help">GitHub: a newer food list, when you ask (Wi-Fi only)</string>
     <string name="net_open_food_facts">Barcode lookups</string>
-    <string name="net_open_food_facts_help">Off until you turn it on. Sends a scanned barcode to Open Food Facts when the food list doesn\'t know it. Nothing else.</string>
+    <string name="net_open_food_facts_help">Open Food Facts: barcodes the built-in list doesn\'t know</string>
     <string name="net_watch_app_web">Watch app web requests</string>
-    <string name="net_watch_app_web_help">Sends the web requests that apps on your watch make (for example the TCS Companion) to the sites they name. Garmin servers stay blocked.</string>
+    <string name="net_watch_app_web_help">Sites your watch apps ask for (Garmin stays blocked)</string>
     <string name="net_gps_assist">GPS help for the watch</string>
-    <string name="net_gps_assist_help">When the watch asks, downloads satellite position data so it finds GPS faster. Sends only that request; a fresh copy is reused.</string>
+    <string name="net_gps_assist_help">Satellite file stored on this phone, for the watch (no internet)</string>
     <string name="net_recipe_book">Starter recipe book download</string>
     <string name="net_recipe_book_help">Downloads the optional recipe book on Wi-Fi.</string>
     <string name="net_local_phone_app">Phone apps on this phone</string>
-    <string name="net_local_phone_app_help">Lets watch apps talk to apps on this phone (127.0.0.1). Never leaves the phone.</string>
+    <string name="net_local_phone_app_help">Watch apps talking to apps on this phone (never leaves it)</string>
 
     <string name="perm_nearby">Nearby devices (Bluetooth)</string>
     <string name="perm_notifications">Notifications</string>
@@ -70,6 +88,26 @@
     <string name="perm_contacts">Caller names</string>
     <string name="perm_answer_calls">Answer calls from the watch</string>
     <string name="perm_health_connect">Health Connect</string>
+    <string name="perm_location">Location (weather and GPS for the watch)</string>
+    <string name="perm_calendar">Calendar (events on the watch)</string>
+    <string name="perm_hint_nearby">Tap Permissions, then Nearby devices</string>
+    <string name="perm_hint_camera">Tap Permissions, then Camera</string>
+    <string name="perm_hint_phone">Tap Permissions, then Phone or Call logs</string>
+    <string name="perm_hint_contacts">Tap Permissions, then Contacts</string>
+    <string name="perm_hint_location">Tap Permissions, then Location</string>
+    <string name="perm_hint_calendar">Tap Permissions, then Calendar</string>
+    <string name="perm_hint_battery">Tap App battery usage, then Unrestricted</string>
+    <string name="privacy_watch_permissions">Watch permissions</string>
+    <string name="privacy_watch_permissions_help">Bluetooth, notifications, calls, location and more: in Devices</string>
+    <string name="watch_perms_title">Permissions</string>
+    <string name="watch_perms_card">What the watch needs</string>
+    <string name="watch_perms_help">Tap one to allow it or change it.</string>
+    <string name="watch_perms_row">Permissions</string>
+    <string name="watch_perms_all">All allowed</string>
+    <plurals name="watch_perms_missing">
+        <item quantity="one">%d not allowed</item>
+        <item quantity="other">%d not allowed</item>
+    </plurals>
     <string name="perm_battery">Run in the background (battery)</string>
 
     <!-- Network activity -->
@@ -406,4 +444,5 @@
     </string-array>
     <string name="onboarding_food_title">Food tracking</string>
     <string name="onboarding_food_help">Log meals, water and fasting, and see calories in against calories out. The food database of about 266,000 foods is built in, with no download.</string>
+    <string name="me_privacy_line">Your data stays on this phone. Garmin servers are always blocked.</string>
 </resources>

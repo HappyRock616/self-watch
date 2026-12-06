@@ -9,6 +9,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Email apps (they handle mailto:): their notifications go to the watch by default. -->
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
+        </intent>
     </queries>
 
     <application
@@ -49,7 +54,7 @@
 
         <!-- Me screens (C18, C20) and onboarding (C21). -->
         <activity android:name=".me.PrivacyActivity" android:exported="false" />
-        <activity android:name=".me.NetworkLogActivity" android:exported="false" />
+        <activity android:name=".devices.WatchPermissionsActivity" android:exported="false" />
         <activity android:name=".me.SettingsActivity" android:exported="false" />
         <activity android:name=".me.AboutActivity" android:exported="false" />
         <activity android:name=".me.FoodDataActivity" android:exported="false" />

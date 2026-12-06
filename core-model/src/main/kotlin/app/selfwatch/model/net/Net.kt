@@ -84,3 +84,29 @@ public interface Http {
      */
     public suspend fun download(req: HttpRequest, to: File, onProgress: (Long, Long?) -> Unit): Outcome<Long>
 }
+
+/**
+ * Garmin's servers. Self Watch never contacts them, for any feature and whatever any switch says: the network
+ * client refuses these hosts (redirects included), as Gadgetbridge always blocks them.
+ * Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/FirewallInterceptor.java
+ * (garmin.com, garmin.cn, dciwx.com blocked even when the user allows them)
+ */
+public object GarminHosts {
+    private val DOMAINS = listOf("garmin.com", "garmin.cn", "dciwx.com")
+
+    /** True when [host] is a Garmin server (the domain itself or any subdomain). */
+    public fun isGarmin(host: String): Boolean {
+        val h = host.lowercase().trimEnd('.')
+        return DOMAINS.any { h == it || h.endsWith(".$it") }
+    }
+
+    /** True when [url]'s host is a Garmin server; false for URLs without a readable host. */
+    public fun isGarminUrl(url: String): Boolean {
+        val host = try {
+            java.net.URI(url).host
+        } catch (_: java.net.URISyntaxException) {
+            null
+        } ?: return false
+        return isGarmin(host)
+    }
+}

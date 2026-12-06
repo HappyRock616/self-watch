@@ -400,7 +400,7 @@ public class GarminDriver(
                 }
                 is GfdiMessage.Response -> SwLog.d(TAG) { "unrequested response to ${m.originalId}: ${m.status}" }
                 else -> {
-                    SwLog.d(TAG) { "unsupported message ${m.id}" }
+                    SwLog.i(TAG, "watch message ${m.id} (${m::class.simpleName}) not handled; answered unsupported")
                     ch.reply(m.id, GfdiStatus.UNSUPPORTED)
                 }
             }
@@ -427,7 +427,8 @@ public class GarminDriver(
         // types, device settings, TIME_UPDATED, SYNC_READY; on first connect PAIR_COMPLETE, SYNC_COMPLETE, SETUP_WIZARD_COMPLETE)
         private suspend fun onConfiguration(m: GfdiMessage.Configuration) {
             capabilities = GarminCapability.fromBits(m.capabilityBits.toByteArray())
-            SwLog.i(TAG, "watch has ${capabilities.size} capabilities")
+            SwLog.i(TAG, "watch has ${capabilities.size} capabilities: ${capabilities.joinToString(",") { it.name }}")
+            SwLog.i(TAG, "phone announces ${config.advertisedCapabilities.size}: ${config.advertisedCapabilities.joinToString(",") { it.name }}")
             ch.reply(m.id)
             ch.send(GfdiMessage.Configuration(app.selfwatch.garmin.gfdi.Bytes(GarminCapability.toBits(config.advertisedCapabilities))))
             if (_session.value < SessionState.CONFIGURED) _session.value = SessionState.CONFIGURED

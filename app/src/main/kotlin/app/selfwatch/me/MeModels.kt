@@ -36,34 +36,18 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Requests today, for the Me card and the Privacy center. */
-data class RequestsToday(val total: Int = 0, val blocked: Int = 0) {
-    /** Counting. */
-    companion object {
-        /** Counts [entries]. */
-        fun of(entries: List<NetLogEntry>): RequestsToday =
-            RequestsToday(entries.size, entries.count { it.result == NetLogEntry.BLOCKED })
-    }
-}
 
-/** Me view model: requests today for the privacy card and the current Appearance. */
+/** Me view model: the current Appearance. */
 class MeViewModel(
     /** Appearance settings. */
     val appearance: StateFlow<Appearance>,
-    today: Flow<List<NetLogEntry>>,
 ) : ViewModel() {
-
-    /** Requests made today. */
-    val requests: StateFlow<RequestsToday> =
-        today.map { RequestsToday.of(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), RequestsToday())
 
     /** Factory with the graph. */
     companion object {
-        private const val STOP_MS = 5_000L
-
         /** Builds the view model from [graph]. */
         fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory {
-            initializer { MeViewModel(graph.appearance, NetworkLog(graph.db).today()) }
+            initializer { MeViewModel(graph.appearance) }
         }
     }
 }
@@ -76,9 +60,10 @@ data class HeldPermission(
     val granted: Boolean,
 )
 
-/** The permissions the Privacy center lists (only those this app declares and this Android has). */
+/** The permissions Self Watch lists: the watch's on Devices → Permissions, the app's own in the Privacy center. */
 enum class PermissionKind {
-    NEARBY_DEVICES, NOTIFICATIONS, NOTIFICATION_ACCESS, CAMERA, PHONE, CALL_LOG, CONTACTS, ANSWER_CALLS, HEALTH_CONNECT,
+    NEARBY_DEVICES, NOTIFICATIONS, NOTIFICATION_ACCESS, CAMERA, PHONE, CALL_LOG, CONTACTS, ANSWER_CALLS, LOCATION, CALENDAR,
+    HEALTH_CONNECT,
 
     /** Not a permission but a special access: exempt from battery optimization (granted = exempt). */
     BATTERY_OPTIMIZATION,
@@ -86,6 +71,9 @@ enum class PermissionKind {
 
     /** True for a normal runtime permission (asked with the system dialog). */
     val isRuntime: Boolean get() = this !in SPECIAL
+
+    /** True when it is there for the watch (Devices → Permissions); false for the app's own (Privacy center). */
+    val forWatch: Boolean get() = this != CAMERA && this != HEALTH_CONNECT
 
     private companion object {
         val SPECIAL = setOf(NOTIFICATION_ACCESS, HEALTH_CONNECT, BATTERY_OPTIMIZATION)
@@ -139,22 +127,20 @@ enum class PermissionAction {
 /** Privacy center state. */
 data class PrivacyUiState(
     val switches: Map<NetFeature, Boolean> = emptyMap(),
-    val requests: RequestsToday = RequestsToday(),
     val permissions: List<HeldPermission> = emptyList(),
 )
 
-/** Privacy center (C20): a firewall switch per [NetFeature], requests today, permissions held. */
+/** Privacy center (C20): a firewall switch per [NetFeature] and the permissions held. */
 class PrivacyViewModel(
     private val firewall: Firewall,
-    today: Flow<List<NetLogEntry>>,
     private val permissions: suspend () -> List<HeldPermission>,
 ) : ViewModel() {
 
     private val held = MutableStateFlow<List<HeldPermission>>(emptyList())
 
     /** Screen state. */
-    val state: StateFlow<PrivacyUiState> = combine(firewall.observe(), today, held) { sw, t, p ->
-        PrivacyUiState(sw, RequestsToday.of(t), p)
+    val state: StateFlow<PrivacyUiState> = combine(firewall.observe(), held) { sw, p ->
+        PrivacyUiState(sw, p)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PrivacyUiState())
 
     init {
@@ -175,71 +161,7 @@ class PrivacyViewModel(
     companion object {
         /** Builds the view model from [graph]; [permissions] reads what Android says. */
         fun factory(graph: AppGraph, permissions: suspend () -> List<HeldPermission>): ViewModelProvider.Factory = viewModelFactory {
-            initializer { PrivacyViewModel(Firewall(graph.settings), NetworkLog(graph.db).today(), permissions) }
-        }
-    }
-}
-
-/** One day of the network log. */
-data class NetDay(val date: LocalDate, val entries: List<NetLogEntry>) {
-    /** Bytes up plus down. */
-    val bytes: Long get() = entries.sumOf { it.bytesUp + it.bytesDown }
-}
-
-/** Network activity (C20): every request grouped by local day, newest first; clear and export. */
-class NetworkLogViewModel(
-    log: NetworkLog,
-    private val clearAll: suspend () -> Unit,
-    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
-) : ViewModel() {
-
-    /** The log by day. */
-    val days: StateFlow<List<NetDay>?> = log.recent(MAX_ROWS).map { group(it, zone()) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    /** Deletes the whole log. */
-    fun clear() {
-        viewModelScope.launch { clearAll() }
-    }
-
-    /** The log as CSV (what Export writes). */
-    fun csv(): String = toCsv(days.value.orEmpty().flatMap { it.entries }, zone())
-
-    /** Grouping and CSV. */
-    companion object {
-        /** The most rows shown and exported. */
-        const val MAX_ROWS: Int = 2_000
-
-        /** Groups [entries] (newest first) by local day in [zone]. */
-        fun group(entries: List<NetLogEntry>, zone: ZoneId): List<NetDay> =
-            entries.groupBy { Instant.ofEpochSecond(it.tSec).atZone(zone).toLocalDate() }
-                .map { (d, e) -> NetDay(d, e) }
-                .sortedByDescending { it.date }
-
-        /** CSV with a header: time (ISO, local), feature, host, method, bytes up, bytes down, result. */
-        fun toCsv(entries: List<NetLogEntry>, zone: ZoneId): String = buildString {
-            append("time,feature,host,method,bytes_up,bytes_down,result\n")
-            for (e in entries.sortedBy { it.tSec }) {
-                append(Instant.ofEpochSecond(e.tSec).atZone(zone).toOffsetDateTime()).append(',')
-                append(e.feature.name.lowercase()).append(',')
-                append(e.host.replace(",", "")).append(',')
-                append(e.method).append(',')
-                append(e.bytesUp).append(',').append(e.bytesDown).append(',')
-                append(resultText(e.result)).append('\n')
-            }
-        }
-
-        /** The result column: the HTTP status, or `blocked`, `offline`, `error`. */
-        fun resultText(result: Int): String = when (result) {
-            NetLogEntry.BLOCKED -> "blocked"
-            NetLogEntry.OFFLINE -> "offline"
-            NetLogEntry.ERROR -> "error"
-            else -> result.toString()
-        }
-
-        /** Builds the view model from [graph]. */
-        fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory {
-            initializer { NetworkLogViewModel(NetworkLog(graph.db), { graph.db.netLog.prune(Long.MAX_VALUE) }) }
+            initializer { PrivacyViewModel(Firewall(graph.settings), permissions) }
         }
     }
 }
@@ -249,7 +171,6 @@ data class SettingsUiState(
     val loading: Boolean = true,
     val alwaysConnected: Boolean = true,
     val syncHours: Int = 4,
-    val foodEnabled: Boolean = true,
     /** `phone`, `metric` or `imperial`. */
     val units: String = SettingsViewModel.UNITS_PHONE,
     val appearance: Appearance = Appearance(),
@@ -258,7 +179,7 @@ data class SettingsUiState(
 )
 
 /**
- * Settings (C20): connection mode (always connected or sync only, with hours), food tracking,
+ * Settings (C20): connection mode (always connected or sync only, with hours),
  * units, light/dark and color theme; in debug builds only, Bluetooth capture. (The Garmin sign-in answer is
  * a per-watch setting on Watch settings.)
  */
@@ -275,7 +196,7 @@ class SettingsViewModel(
 
     init {
         val keys = listOf(
-            SettingKeys.CONNECTION_MODE, SettingKeys.CONNECTION_SYNC_ONLY_HOURS, SettingKeys.FOOD_ENABLED, SettingKeys.UNITS,
+            SettingKeys.CONNECTION_MODE, SettingKeys.CONNECTION_SYNC_ONLY_HOURS, SettingKeys.UNITS,
             SettingKeys.THEME, SettingKeys.ACCENT, WatchSettings.BLE_CAPTURE,
         )
         viewModelScope.launch {
@@ -285,10 +206,9 @@ class SettingsViewModel(
                         loading = false,
                         alwaysConnected = v[0] != MODE_SYNC_ONLY,
                         syncHours = v[1]?.toIntOrNull() ?: DEFAULT_HOURS,
-                        foodEnabled = v[2]?.toBooleanStrictOrNull() ?: true,
-                        units = v[3] ?: UNITS_PHONE,
-                        appearance = Appearance.parse(v[4], v[5]),
-                        bleCapture = WatchSettings.bleCaptureOn(v[6], debuggable),
+                        units = v[2] ?: UNITS_PHONE,
+                        appearance = Appearance.parse(v[3], v[4]),
+                        bleCapture = WatchSettings.bleCaptureOn(v[5], debuggable),
                     )
                 }
             }
@@ -306,9 +226,6 @@ class SettingsViewModel(
         settings.setInt(SettingKeys.CONNECTION_SYNC_ONLY_HOURS, hours.coerceIn(1, MAX_HOURS))
         onConnectionChanged()
     }
-
-    /** Food tracking on or off. */
-    fun setFoodEnabled(on: Boolean) = save { settings.setBool(SettingKeys.FOOD_ENABLED, on) }
 
     /** `phone`, `metric` or `imperial`. */
     fun setUnits(units: String) = save { if (units in UNITS) settings.set(SettingKeys.UNITS, units) }

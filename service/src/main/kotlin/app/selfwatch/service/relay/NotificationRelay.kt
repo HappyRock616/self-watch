@@ -108,8 +108,10 @@ public class NotificationRelay : NotificationListenerService(), ListenerAccess {
         val input = NotificationReader.input(sbn)
         val enabled = settings.getBool(SettingKeys.NOTIFY_ENABLED, true)
         val denied = settings.getList(SettingKeys.NOTIFY_APPS_DENIED)
+        val allowed = settings.getList(SettingKeys.NOTIFY_APPS_ALLOWED)
+        val sends = NotificationApps.sends(input.packageName, allowed, denied, communicationApps())
         val phone = lock.withLock {
-            val skip = filter.check(input, enabled, denied)
+            val skip = filter.check(input, enabled, denied, sends)
             if (skip != null) {
                 SwLog.d(TAG) { "skip ${input.packageName}: $skip" }
                 return
@@ -119,6 +121,20 @@ public class NotificationRelay : NotificationListenerService(), ListenerAccess {
             p
         }
         RelayHub.sendToAll(WatchCommand.Notify(phone))
+    }
+
+    @Volatile private var communication: Set<String>? = null
+    @Volatile private var communicationAtMs = 0L
+
+    /** The communication apps (on by default), re-resolved at most every [COMMUNICATION_REFRESH_MS]. */
+    private fun communicationApps(): Set<String> {
+        val now = System.currentTimeMillis()
+        val c = communication
+        if (c != null && now - communicationAtMs < COMMUNICATION_REFRESH_MS) return c
+        return NotificationApps.communication(this).also {
+            communication = it
+            communicationAtMs = now
+        }
     }
 
     private fun appLabel(pkg: String): String = labels.getOrPut(pkg) {
@@ -142,8 +158,10 @@ public class NotificationRelay : NotificationListenerService(), ListenerAccess {
                 true
             }
             NotificationActions.MUTE -> {
-                val denied = settings.getList(SettingKeys.NOTIFY_APPS_DENIED)
-                if (r.packageName !in denied) settings.setList(SettingKeys.NOTIFY_APPS_DENIED, denied + r.packageName)
+                val (allowed, denied) = NotificationApps.choose(
+                    r.packageName, false, settings.getList(SettingKeys.NOTIFY_APPS_ALLOWED), settings.getList(SettingKeys.NOTIFY_APPS_DENIED),
+                )
+                settings.setAll(mapOf(SettingKeys.NOTIFY_APPS_ALLOWED to allowed.joinToString(","), SettingKeys.NOTIFY_APPS_DENIED to denied.joinToString(",")))
                 true
             }
             NotificationActions.REPLY -> {
@@ -192,6 +210,9 @@ public class NotificationRelay : NotificationListenerService(), ListenerAccess {
 
     private companion object {
         const val TAG = "NotificationRelay"
+
+        /** How often the default SMS, phone and email apps are looked up again. */
+        const val COMMUNICATION_REFRESH_MS = 10 * 60_000L
     }
 }
 

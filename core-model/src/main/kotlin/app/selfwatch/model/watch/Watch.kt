@@ -108,8 +108,8 @@ public sealed interface WatchCommand {
     /** Now-playing update. */
     public data class Music(val state: MusicState) : WatchCommand
 
-    /** Current weather and forecast days. */
-    public data class Weather(val now: WeatherNow, val days: List<WeatherDay>) : WatchCommand
+    /** Current weather, forecast days and the hourly forecast ([hours], oldest first; empty when the weather app sends none). */
+    public data class Weather(val now: WeatherNow, val days: List<WeatherDay>, val hours: List<WeatherHour> = emptyList()) : WatchCommand
 
     /** Start or stop ringing the watch. */
     public data class FindWatch(val ring: Boolean) : WatchCommand
@@ -217,6 +217,13 @@ public sealed interface WatchEvent {
     public data class GarminSignInRequested(val answered: Boolean) : WatchEvent
 
     /**
+     * The watch asked the phone for [what] (weather, its location, live location). [answered] is true when the
+     * phone answered with real data; [source] says where it came from when known (for example "forecast",
+     * "last_known", "gps"). Feeds the status lights on the watch's device page. Added in core-model v1.5.
+     */
+    public data class WatchAsked(val what: WatchAsk, val answered: Boolean, val source: String? = null) : WatchEvent
+
+    /**
      * A live heart-rate reading ([bpm]) while [WatchCommand.LiveData] is on, with the watch's resting heart
      * rate for today when it sent one. Added in core-model v1.3.
      */
@@ -276,6 +283,9 @@ public enum class NotificationCategory { CALL, MESSAGE, EMAIL, CALENDAR, SOCIAL,
 /** Media buttons on the watch. */
 public enum class MusicAction { PLAY, PAUSE, TOGGLE, NEXT, PREVIOUS, VOLUME_UP, VOLUME_DOWN }
 
+/** What the watch asked the phone for ([WatchEvent.WatchAsked]). */
+public enum class WatchAsk { WEATHER, LOCATION, LIVE_LOCATION }
+
 /** The phone's now-playing state. */
 public data class MusicState(
     val playing: Boolean,
@@ -288,11 +298,21 @@ public data class MusicState(
 )
 
 /**
- * Current weather.
+ * Current weather. The fields after [location] carry the rest of what weather apps send in Gadgetbridge's weather
+ * format (Ref: Gadgetbridge 160beab41 model/WeatherSpec.kt); each is null when the app did not send it.
  *
  * @property tempC10 temperature, °C ×10.
  * @property windKmhX10 wind speed, km/h ×10.
  * @property windDeg wind direction, degrees from north.
+ * @property conditionCode the weather app's OpenWeatherMap condition code ([condition] is derived from it).
+ * @property conditionText the weather app's own condition text.
+ * @property precipPct today's precipitation probability, %.
+ * @property dewPointC10 dew point, °C ×10.
+ * @property pressureMb air pressure, millibar.
+ * @property visibilityM visibility, meters.
+ * @property moonPhaseDeg moon phase, degrees [0, 360).
+ * @property latitude where the forecast is for (degrees); null with [longitude] when unknown.
+ * @property isCurrentLocation true when the forecast is for the phone's current location.
  */
 public data class WeatherNow(
     val tSec: Long,
@@ -303,15 +323,84 @@ public data class WeatherNow(
     val windKmhX10: Int?,
     val windDeg: Int?,
     val location: String?,
+    val conditionCode: Int? = null,
+    val conditionText: String? = null,
+    val uvIndex: Float? = null,
+    val precipPct: Int? = null,
+    val dewPointC10: Int? = null,
+    val pressureMb: Float? = null,
+    val cloudCoverPct: Int? = null,
+    val visibilityM: Float? = null,
+    val sunriseSec: Long? = null,
+    val sunsetSec: Long? = null,
+    val moonriseSec: Long? = null,
+    val moonsetSec: Long? = null,
+    val moonPhaseDeg: Int? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val isCurrentLocation: Boolean? = null,
+    val airQuality: WeatherAirQuality? = null,
 )
 
-/** One forecast day; temperatures in °C ×10. */
+/**
+ * One forecast day; temperatures in °C ×10. The fields after [precipPct] follow Gadgetbridge's daily forecast
+ * (Ref: Gadgetbridge 160beab41 model/WeatherSpec.kt Daily); null when not sent.
+ */
 public data class WeatherDay(
     val day: Day,
     val minC10: Int,
     val maxC10: Int,
     val condition: WeatherCondition,
     val precipPct: Int?,
+    val conditionCode: Int? = null,
+    val humidityPct: Int? = null,
+    val windKmhX10: Int? = null,
+    val windDeg: Int? = null,
+    val uvIndex: Float? = null,
+    val sunriseSec: Long? = null,
+    val sunsetSec: Long? = null,
+    val moonriseSec: Long? = null,
+    val moonsetSec: Long? = null,
+    val moonPhaseDeg: Int? = null,
+    val airQuality: WeatherAirQuality? = null,
+    val pressureMb: Float? = null,
+    val cloudCoverPct: Int? = null,
+)
+
+/** One hour of the hourly forecast (Ref: Gadgetbridge 160beab41 model/WeatherSpec.kt Hourly); temperatures in °C ×10. */
+public data class WeatherHour(
+    val tSec: Long,
+    val tempC10: Int,
+    val condition: WeatherCondition,
+    val conditionCode: Int? = null,
+    val humidityPct: Int? = null,
+    val windKmhX10: Int? = null,
+    val windDeg: Int? = null,
+    val uvIndex: Float? = null,
+    val precipPct: Int? = null,
+    val dewPointC10: Int? = null,
+    val pressureMb: Float? = null,
+    val cloudCoverPct: Int? = null,
+)
+
+/**
+ * Air quality (Ref: Gadgetbridge 160beab41 model/WeatherSpec.kt AirQuality): [aqi] is the overall index, the others
+ * are concentrations (CO mg/m³, the rest µg/m³) and per-pollutant indexes; null when not sent.
+ */
+public data class WeatherAirQuality(
+    val aqi: Int? = null,
+    val co: Float? = null,
+    val no2: Float? = null,
+    val o3: Float? = null,
+    val pm10: Float? = null,
+    val pm25: Float? = null,
+    val so2: Float? = null,
+    val coAqi: Int? = null,
+    val no2Aqi: Int? = null,
+    val o3Aqi: Int? = null,
+    val pm10Aqi: Int? = null,
+    val pm25Aqi: Int? = null,
+    val so2Aqi: Int? = null,
 )
 
 /** Weather conditions the watch can show. */

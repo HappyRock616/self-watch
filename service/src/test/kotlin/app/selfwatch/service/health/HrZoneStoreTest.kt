@@ -57,9 +57,10 @@ class HrZoneStoreTest : ServiceDbTest() {
     }
 
     @Test
-    fun historyIsReMarkedOnceWhenTheRulesChange() = runBlocking {
+    fun zonesNeverReMarkStoredMinutes() = runBlocking {
         val dev = addDevice()
-        // Max 180 (no birth year), resting 60 (no reading): moderate from 108, vigorous from 132.
+        // Heart rate alone is never intensity: a raised heart rate while sitting must not count (Garmin counts the
+        // watch's own credited minutes only).
         val t = at(day, 9)
         db.activity.insert(listOf(ActivityMinute(dev, t, 0, 0, 0, 0, null), ActivityMinute(dev, t + 60, 0, 0, 0, 0, null)))
         db.metrics.insert(listOf(MetricSample(dev, MetricKind.HEART_RATE, t, 110), MetricSample(dev, MetricKind.HEART_RATE, t + 60, 140)))
@@ -71,7 +72,7 @@ class HrZoneStoreTest : ServiceDbTest() {
         assertFalse(store.historyPending())
         assertTrue(db.settings.get(HrZoneStore.APPLIED_KEY)!!.startsWith(HrZoneMath.RULES_VERSION + "|"))
         val levels = db.activity.minutes(TimeRange(t, t + 120)).map { it.intensity }
-        assertEquals(listOf(2, 3), levels)
+        assertEquals(listOf(0, 0), levels)
         // Drift of the auto values alone does not make it pending again.
         db.metrics.insert(listOf(MetricSample(dev, MetricKind.RESTING_HR, clock.nowSec() - 3600, 50)))
         assertFalse(store.historyPending())

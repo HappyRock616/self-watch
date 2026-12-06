@@ -56,7 +56,7 @@ class AppGraph(ctx: Context) {
     val changes: DbChanges by lazy { db.changes }
 
     /** The only HTTP client: firewall and network log built in. */
-    val http: Http by lazy { NetClient(app, Firewall(settings), NetworkLog(db)) }
+    val http: Http by lazy { NetClient(app, Firewall(settings), NetworkLog.lastUse(settings)) }
 
     /** Commands to the always-on service. */
     val service: ServiceClient by lazy { ServiceClient(app) }
@@ -81,6 +81,9 @@ class AppGraph(ctx: Context) {
 
     /** Installed phone apps (notification deny list, linked apps). */
     val appCatalog: AppCatalog by lazy { PackageManagerCatalog(app) }
+
+    /** The application context (for lookups such as the default SMS, phone and email apps). */
+    val appContext: Context get() = app
 
     /** Sideloaded watch-app files (`files/watchapps/`). */
     val sideload: SideloadStore by lazy { SideloadStore.forContext(app) }

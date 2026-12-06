@@ -26,6 +26,11 @@ class AboutActivity : MeScreenActivity() {
         MeViews.add(head.content, MeViews.body(this, getString(R.string.about_version, AppInfo.versionName(this), AppInfo.versionCode(this))), gap = false)
         MeViews.add(head.content, MeViews.caption(this, getString(R.string.about_slogan)))
 
+        // The privacy promise (what is happening right now is in the Privacy center).
+        val promise = MeViews.card(column, getString(R.string.privacy_promise_title))
+        promise.tag = "about_privacy"
+        for (line in resources.getStringArray(R.array.privacy_promises)) MeViews.add(promise.content, MeViews.body(this, "• $line"))
+
         val lic = MeViews.card(column, getString(R.string.about_licences))
         for (text in listOf(R.string.about_licence_app, R.string.about_licence_kit, R.string.about_licence_food, R.string.about_licence_icons)) {
             MeViews.add(lic.content, MeViews.body(this, getString(text)))

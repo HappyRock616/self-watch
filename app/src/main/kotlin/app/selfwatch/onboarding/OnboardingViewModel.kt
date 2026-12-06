@@ -68,7 +68,6 @@ data class OnboardingUiState(
     val goals: StarterGoals = StarterGoals(),
     /** The main goal chosen on the goals step (saved with the goals). */
     val mainGoal: MainGoal = MainGoal.DEFAULT,
-    val foodEnabled: Boolean = true,
     /** True once onboarding is done (finished or skipped); the screen closes. */
     val finished: Boolean = false,
 ) {
@@ -101,11 +100,10 @@ class OnboardingViewModel(
     init {
         viewModelScope.launch {
             val p = settings.profile()
-            val food = settings.getBool(SettingKeys.FOOD_ENABLED, true)
             val main = cards.mainGoal()
             // A goal picked before this load finished wins.
             mutable.update {
-                it.copy(profile = p, foodEnabled = food, mainGoal = if (it.mainGoal == MainGoal.DEFAULT) main else it.mainGoal)
+                it.copy(profile = p, mainGoal = if (it.mainGoal == MainGoal.DEFAULT) main else it.mainGoal)
             }
         }
     }
@@ -179,12 +177,6 @@ class OnboardingViewModel(
             }
             next()
         }
-    }
-
-    /** Food tracking on or off (the food step). */
-    fun setFoodEnabled(on: Boolean) {
-        mutable.update { it.copy(foodEnabled = on) }
-        viewModelScope.launch { settings.setBool(SettingKeys.FOOD_ENABLED, on) }
     }
 
     /** Marks onboarding done and closes it. */

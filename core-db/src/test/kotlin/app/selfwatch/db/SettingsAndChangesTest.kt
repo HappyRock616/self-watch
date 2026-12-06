@@ -40,7 +40,6 @@ class SettingsAndChangesTest : DbTest() {
         assertEquals("#FF8A1F", s.get(SettingKeys.ACCENT))
         assertEquals("always", s.get(SettingKeys.CONNECTION_MODE))
         assertEquals(4, s.getInt(SettingKeys.CONNECTION_SYNC_ONLY_HOURS))
-        assertTrue(s.getBool(SettingKeys.FOOD_ENABLED))
         assertTrue(s.getBool(SettingKeys.NOTIFY_ENABLED))
         assertEquals(emptyList<String>(), s.getList(SettingKeys.NOTIFY_APPS_DENIED))
         assertTrue(s.getBool(SettingKeys.CALLS_ENABLED))

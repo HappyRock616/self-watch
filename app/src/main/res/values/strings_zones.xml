@@ -31,7 +31,7 @@
     <string name="zones_zone_5">Zone 5 · Maximum</string>
     <string name="zones_range">%1$s–%2$s bpm</string>
     <string name="zones_range_top">%1$s bpm and up</string>
-    <string name="zones_active_note" formatted="false">Active minutes follow the ACSM guidelines, whatever your zones: from 40% of your heart-rate reserve a minute counts 1, from 60% it counts 2. A raised heart rate below 40% (stress, coffee, nerves) does not count.</string>
+    <string name="zones_active_note" formatted="false">Intensity minutes come from your watch, as in Garmin Connect: each moderate minute counts 1 and each vigorous minute counts 2. Your zones don\'t change them, and a raised heart rate while sitting (stress, coffee, nerves) never counts.</string>
     <string name="zones_back_to_auto">Back to auto</string>
     <string name="zones_bad_order">Each zone must start higher than the one before.</string>
     <string name="zones_row_sub_auto">Auto · active from %1$s bpm</string>

@@ -17,7 +17,6 @@ import app.selfwatch.activity.ExerciseSleepDetailFragment
 import app.selfwatch.activity.TrainingDetailFragment
 import app.selfwatch.activity.cards.ActivityCards
 import app.selfwatch.body.BodySignalsDetailFragment
-import app.selfwatch.body.HeartDetailFragment
 import app.selfwatch.body.MeasureDetailFragment
 import app.selfwatch.body.SleepDetailFragment
 import app.selfwatch.body.TestDb
@@ -76,9 +75,9 @@ class ChartDefaultsSmokeTest {
             MainGoal.WEIGHT_LOSS to setOf("stages", "hr"),
             MainGoal.ENDURANCE to setOf("stages", "hrv"),
         )),
-        Screen(::HeartDetailFragment, "heart trend", { it.findViewById(R.id.heart_trend_chart) }, mapOf(
-            MainGoal.WEIGHT_LOSS to setOf("intensity", "resting_hr"),
-            MainGoal.ENDURANCE to setOf("intensity", "resting_hr"),
+        Screen({ app.selfwatch.activity.DailyActivityDetailFragment() }, "intensity", { it.findViewById(R.id.heart_trend_chart) }, mapOf(
+            MainGoal.WEIGHT_LOSS to setOf("intensity"),
+            MainGoal.ENDURANCE to setOf("intensity"),
         )),
         Screen({ MeasureDetailFragment.newInstance(BodyKind.BODY_FAT, null) }, "body composition", { it.findViewById(R.id.measure_chart) }, mapOf(
             MainGoal.WEIGHT_LOSS to setOf("measure", "protein"),

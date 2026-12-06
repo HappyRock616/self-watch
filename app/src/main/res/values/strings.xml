@@ -110,7 +110,7 @@
     <string name="devices_battery">Battery %1$d%%</string>
     <string name="devices_detail_join">%1$s · %2$s</string>
     <string name="devices_data_so_far">Data so far</string>
-    <string name="devices_data_activity">Activity minutes today</string>
+    <string name="devices_data_activity">Minutes recorded today</string>
     <string name="devices_data_steps">Steps today</string>
     <string name="devices_data_metrics">Heart rate and other readings today</string>
     <string name="devices_data_sleep">Sleep stages last night</string>

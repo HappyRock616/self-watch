@@ -130,7 +130,11 @@ public enum class SleepStage(public val code: Int) {
     }
 }
 
-/** The sleep stage that starts at [tSec] and lasts until the next sample. */
+/**
+ * A sleep stage sample. As stored (the watch's own form) it is an end marker: the stage that ended at [tSec]. What
+ * `SleepDao.night` returns, and what the screens and sums use, are start samples: the stage that starts at [tSec] and
+ * lasts until the next sample. [SleepMarkers] converts.
+ */
 public data class SleepStageSample(val deviceId: Long, val tSec: Long, val stage: SleepStage)
 
 /** One night (or nap) of sleep; [score] is the device's sleep score if it gave one. */

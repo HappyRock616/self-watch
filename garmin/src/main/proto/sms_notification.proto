@@ -1,0 +1,65 @@
+// Copyright (C) 2026 Self Watch contributors
+//
+// This program is free software: you can redistribute it and/or modify it under the terms of the
+// GNU Affero General Public License as published by the Free Software Foundation, either version 3
+// of the License, or (at your option) any later version. See the LICENSE file.
+
+// Quick replies: the watch asks for the phone's canned reply lists (message replies, call decline texts).
+// Ref: Gadgetbridge 160beab41 GBProtobufGenerator/src/main/proto/garmin/gdi_sms_notification.proto
+syntax = "proto2";
+
+package selfwatch.garmin.sms;
+
+option java_package = "app.selfwatch.garmin.pb.proto";
+option java_outer_classname = "SmsNotificationProto";
+
+enum CannedListType {
+    PHONE_CALL_RESPONSE = 0;
+    SMS_MESSAGE_RESPONSE = 1;
+    GROUP_TRACK_RESPONSE = 2;
+}
+
+message SmsCannedList {
+    optional CannedListType type = 1;
+    repeated string responses = 2;
+}
+
+message SmsCannedListChangedNotification {
+    repeated CannedListType changed_types = 1;
+}
+
+message SmsCannedListRequest {
+    repeated CannedListType requested_types = 1;
+}
+
+message SmsCannedListResponse {
+    enum ResponseStatus {
+        SUCCESS = 0;
+        GENERIC_ERROR = 1;
+    }
+
+    optional ResponseStatus status = 1;
+    repeated SmsCannedList lists = 2;
+}
+
+message SmsSendMessageRequest {
+    optional string receiver_number = 1;
+    optional string message = 2;
+}
+
+message SmsSendMessageResponse {
+    enum ResponseStatus {
+        SUCCESS = 0;
+        GENERIC_ERROR = 1;
+    }
+
+    optional ResponseStatus status = 1;
+}
+
+message SmsNotificationService {
+    optional SmsSendMessageRequest sms_send_message_request = 1;
+    optional SmsSendMessageResponse sms_send_message_response = 2;
+    optional SmsCannedListChangedNotification sms_canned_list_changed_notification = 3;
+    optional SmsCannedListRequest sms_canned_list_request = 4;
+    optional SmsCannedListResponse sms_canned_list_response = 5;
+}

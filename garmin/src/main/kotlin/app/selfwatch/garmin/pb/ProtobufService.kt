@@ -18,6 +18,8 @@ import app.selfwatch.garmin.pb.proto.SmartProto.Smart
 import app.selfwatch.garmin.session.GarminSessionContext
 import app.selfwatch.garmin.session.GfdiHandler
 import app.selfwatch.model.log.SwLog
+import app.selfwatch.model.watch.WatchAsk
+import app.selfwatch.model.watch.WatchEvent
 import app.selfwatch.model.result.Outcome
 import app.selfwatch.model.result.SwError
 import com.google.protobuf.InvalidProtocolBufferException
@@ -124,8 +126,10 @@ public class ProtobufService(
             result = h.onMessage(smart, m.id == GfdiId.PROTOBUF_RESPONSE, m.requestId, session)
             if (result != null) break
         }
+        noteLocation(smart, result, session)
         when (result) {
             null -> {
+                SwLog.i(TAG, "unhandled protobuf request #${m.requestId}: ${serviceNames(smart)}")
                 SwLog.w(TAG, "unhandled protobuf #${m.requestId}: $smart")
                 status(session, m, ProtobufStatus.DISCARDED, ProtobufStatus.UNKNOWN_REQUEST_ID)
             }
@@ -263,6 +267,45 @@ public class ProtobufService(
             offset = end
         }
         return Outcome.Ok(Unit)
+    }
+
+    /**
+     * Logs the watch's location requests and what the phone answered, and tells the status lights
+     * ([WatchEvent.WatchAsked]). Log and event only: the answer itself comes from the handlers.
+     */
+    private fun noteLocation(smart: Smart, result: PbResult?, session: GarminSessionContext) {
+        if (!smart.hasCoreService()) return
+        val core = smart.coreService
+        if (core.hasGetLocationRequest()) {
+            val reply = (result as? PbResult.Reply)?.smart
+            val status = if (reply != null && reply.hasCoreService() && reply.coreService.hasGetLocationResponse()) {
+                reply.coreService.getLocationResponse.status.name
+            } else {
+                "no answer"
+            }
+            val answered = status == "OK"
+            SwLog.i(TAG, "watch asks for its location; answered: $status")
+            session.emit(WatchEvent.WatchAsked(WatchAsk.LOCATION, answered))
+        }
+        if (core.hasLocationUpdatedSetEnabledRequest() && core.locationUpdatedSetEnabledRequest.enabled) {
+            val reply = (result as? PbResult.Reply)?.smart
+            val ok = reply != null && reply.hasCoreService() && reply.coreService.hasLocationUpdatedSetEnabledResponse() &&
+                reply.coreService.locationUpdatedSetEnabledResponse.requestsList.any {
+                    it.status == app.selfwatch.garmin.pb.proto.CoreProto.LocationUpdatedSetEnabledResponse.RequestStatus.Status.OK
+                }
+            session.emit(WatchEvent.WatchAsked(WatchAsk.LIVE_LOCATION, ok, if (ok) "gps" else null))
+        }
+    }
+
+    /** The protobuf services set in [smart], by name (no contents; the lite runtime has no field list). */
+    private fun serviceNames(smart: Smart): String = try {
+        smart.javaClass.methods
+            .filter { it.name.startsWith("has") && it.name.endsWith("Service") && it.parameterCount == 0 }
+            .filter { it.invoke(smart) == true }
+            .joinToString(",") { it.name.removePrefix("has") }
+            .ifEmpty { "unknown" }
+    } catch (e: ReflectiveOperationException) {
+        "unknown"
     }
 
     private companion object {

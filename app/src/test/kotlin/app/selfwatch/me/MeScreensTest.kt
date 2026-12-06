@@ -84,10 +84,10 @@ class MeScreensTest {
 
     @Test
     fun screensOpenWithEmptyData() {
-        open(PrivacyActivity::class.java, "Internet switches")
-        open(NetworkLogActivity::class.java, "No requests yet.")
-        open(SettingsActivity::class.java, "Food tracking")
+        open(PrivacyActivity::class.java, "From the internet")
+        open(SettingsActivity::class.java, "Units")
         open(AboutActivity::class.java, "GNU Affero General Public License")
+        open(AboutActivity::class.java, "Garmin's servers are always blocked")
         open(FoodDataActivity::class.java, "Not set up yet")
         open(DataActivity::class.java, "No backup yet")
         open(ImportActivity::class.java, "No imports yet.")
@@ -96,8 +96,7 @@ class MeScreensTest {
     @Test
     fun screensOpenWithSampleData() {
         sampleData()
-        open(PrivacyActivity::class.java, "2 internet requests today · 1 blocked")
-        open(NetworkLogActivity::class.java, "world.openfoodfacts.org")
+        open(PrivacyActivity::class.java, "From the internet")
         open(DataActivity::class.java, "Last backup")
         open(ImportActivity::class.java, "Lose It! · loseit.zip")
     }
@@ -106,7 +105,7 @@ class MeScreensTest {
     fun onboardingStartsWithThePromiseAndCanBeSkipped() {
         val a = open(OnboardingActivity::class.java, "Your body. Your data. Your business.")
         assertTrue(a.shows("Step 1 of 7"))
-        assertTrue(a.shows("No account, no ads"))
+        assertTrue(a.shows("No account, ads or analytics"))
         findToolbar(a.window.decorView)?.menu?.performIdentifierAction(1, 0)
         MeTestSupport.waitFor("finished") { a.isFinishing }
         assertTrue(runBlocking { app.graph.settings.getBool(SettingKeys.ONBOARDING_DONE) })
@@ -125,11 +124,11 @@ class MeScreensTest {
     }
 
     @Test
-    fun meTabShowsRequestsAndOpensPrivacyCenter() {
+    fun meTabShowsPrivacyLineAndOpensPrivacyCenter() {
         sampleData()
         val main = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         main.select(Tab.ME)
-        MeTestSupport.waitFor("requests on Me") { main.shows("2 internet requests today") }
+        MeTestSupport.waitFor("privacy line on Me") { main.shows("Garmin servers are always blocked") }
         main.findViewById<View>(R.id.privacy_card).performClick()
         var next = shadowOf(main).nextStartedActivity
         while (next != null && next.component?.className == OnboardingActivity::class.java.name) next = shadowOf(main).nextStartedActivity

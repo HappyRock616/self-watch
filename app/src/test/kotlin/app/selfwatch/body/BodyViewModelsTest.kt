@@ -26,6 +26,7 @@ import app.selfwatch.model.health.DataSource
 import app.selfwatch.model.health.DaySummary
 import app.selfwatch.model.health.MetricKind
 import app.selfwatch.model.health.MetricSample
+import app.selfwatch.model.health.SleepMarkers
 import app.selfwatch.model.health.SleepSession
 import app.selfwatch.model.health.SleepStage
 import app.selfwatch.model.health.SleepStageSample
@@ -149,13 +150,17 @@ class BodyViewModelsTest {
         val bed = today.plusDays(-1).startSec(clock.zone()) + 23 * 3600
         val up = bed + 7 * 3600
         db.sleep.insertSession(SleepSession(1, bed, up, 80))
+        // Stored as the watch sends them: end markers (SleepMarkers).
         db.sleep.insertStages(
-            listOf(
-                SleepStageSample(1, bed, SleepStage.AWAKE),
-                SleepStageSample(1, bed + 600, SleepStage.LIGHT),
-                SleepStageSample(1, bed + 3_600, SleepStage.DEEP),
-                SleepStageSample(1, bed + 3 * 3_600, SleepStage.REM),
-                SleepStageSample(1, up - 600, SleepStage.AWAKE),
+            SleepMarkers.fromStarts(
+                listOf(
+                    SleepStageSample(1, bed, SleepStage.AWAKE),
+                    SleepStageSample(1, bed + 600, SleepStage.LIGHT),
+                    SleepStageSample(1, bed + 3_600, SleepStage.DEEP),
+                    SleepStageSample(1, bed + 3 * 3_600, SleepStage.REM),
+                    SleepStageSample(1, up - 600, SleepStage.AWAKE),
+                ),
+                up,
             ),
         )
         // Heart rate inside the night, one sample before it (left out).
@@ -202,6 +207,48 @@ class BodyViewModelsTest {
         assertEquals(30, month.days.size)
         assertEquals(70, month.days.last().minHr)
         assertEquals(90, month.days.last().maxHr)
+    }
+
+    @Test
+    fun heartShowsRestingHrFromTheWatchsReadingsAndSleep() = runBlocking {
+        // The day summary has no resting heart rate (often the case); the watch's own daily reading is used, as on
+        // the Resting HR card. Before, the Heart screen read the summary only and the line never showed.
+        val db = TestDb.fresh(ctx)
+        val zone = clock.zone()
+        for (i in 0..3) {
+            val t = today.plusDays(-i).startSec(zone) + 6 * 3600
+            db.metrics.insert(listOf(MetricSample(1, MetricKind.RESTING_HR, t, 58 + i)))
+        }
+        db.summaries.upsertDay(summary(today.plusDays(-1), sleep = 445), 0)
+        val vm = HeartViewModel(db, clock)
+        val day = withTimeout(5_000) { vm.state.first { !it.loading } }
+        assertEquals(58, day.restingHr)
+        vm.setRange(PeriodRange.MONTH)
+        val month = withTimeout(5_000) { vm.state.first { it.range == PeriodRange.MONTH && !it.loading } }
+        assertEquals(58, month.days.last().restingHr)
+        assertEquals(61, month.days[month.days.size - 4].restingHr)
+        assertEquals(445, month.days[month.days.size - 2].sleepMin)
+        assertTrue(!month.isEmpty)
+    }
+
+    @Test
+    fun restingHrCardDrawsDailyValuesFromTheFirstDays() = runBlocking {
+        // A week of readings is not enough for the 4-week trend, but the card still shows the number and a line of
+        // real daily values (the old 4-week average was a flat line labeled "1 day ago").
+        val db = TestDb.fresh(ctx)
+        val zone = clock.zone()
+        val bpm = listOf(60, 63, 59, 61, 62)
+        for ((i, v) in bpm.withIndex()) {
+            db.metrics.insert(listOf(MetricSample(1, MetricKind.RESTING_HR, today.plusDays(-i).startSec(zone) + 6 * 3600, v)))
+        }
+        val data = app.selfwatch.body.cards.RestingHrCard.load(app.selfwatch.cards.CardEnv(db, clock, today, Units.METRIC))
+        assertEquals(null, data.trend)
+        assertTrue(data.hasValue)
+        assertEquals(app.selfwatch.body.cards.RestingHrCard.SPARK_DAYS, data.daily.size)
+        assertEquals(5, data.dailyCount)
+        assertEquals(60, data.daily.last())
+        assertEquals(62, data.daily[data.daily.size - 5])
+        assertEquals(61, data.sevenDayBpm)
     }
 
     @Test

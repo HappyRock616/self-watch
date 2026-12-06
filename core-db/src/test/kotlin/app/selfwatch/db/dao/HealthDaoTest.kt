@@ -17,6 +17,7 @@ import app.selfwatch.model.health.BodyMeasure
 import app.selfwatch.model.health.DataSource
 import app.selfwatch.model.health.MetricKind
 import app.selfwatch.model.health.MetricSample
+import app.selfwatch.model.health.SleepMarkers
 import app.selfwatch.model.health.SleepSession
 import app.selfwatch.model.health.SleepStage
 import app.selfwatch.model.health.SleepStageSample
@@ -203,7 +204,8 @@ class HealthDaoTest : DbTest() {
         val nap = db.sleep.insertSession(SleepSession(1, t23 + 13 * 3600L, t23 + 14 * 3600L, null))
         assertEquals(id, db.sleep.insertSession(SleepSession(1, start, end, 85))) // update keeps id
         val stages = (0 until 16).map { SleepStageSample(1, start + it * 1800L, SleepStage.entries[it % 4]) }
-        assertEquals(16, db.sleep.insertStages(stages))
+        // Stored as end markers, read back as stage starts (SleepMarkers).
+        assertEquals(16, db.sleep.insertStages(SleepMarkers.fromStarts(stages, end)))
         db.sleep.insertStages(listOf(SleepStageSample(1, end + 60, SleepStage.AWAKE)))
         val night = db.sleep.night(d23, utc)
         assertNotNull(night)
@@ -230,20 +232,49 @@ class HealthDaoTest : DbTest() {
         val after = SleepSession(1, t23 + 84, t23 + 6 * 3600L + 35 * 60, 67) // 00:01:24 to 06:35, sleep file
         db.sleep.insertSession(before)
         val afterId = db.sleep.insertSession(after)
+        // End markers: light until 23:40, deep until 00:01:24, light until 06:35.
         db.sleep.insertStages(
             listOf(
-                SleepStageSample(1, t23 - 50 * 60L, SleepStage.LIGHT),
-                SleepStageSample(1, t23 - 20 * 60L, SleepStage.DEEP),
-                SleepStageSample(1, t23 + 84, SleepStage.LIGHT),
+                SleepStageSample(1, t23 - 20 * 60L, SleepStage.LIGHT),
+                SleepStageSample(1, t23 + 84, SleepStage.DEEP),
+                SleepStageSample(1, after.endSec, SleepStage.LIGHT),
             ),
         )
         val night = db.sleep.night(d23, utc)!!
         assertEquals(SleepSession(1, before.startSec, after.endSec, 67), night.session)
         assertEquals(afterId, night.id)
-        assertEquals(3, night.stages.size)
+        // The first stage starts when the joined night starts (23:10), not at the sleep file's first marker.
+        assertEquals(listOf(before.startSec, t23 - 20 * 60L, t23 + 84), night.stages.map { it.tSec })
+        assertEquals(listOf(SleepStage.LIGHT, SleepStage.DEEP, SleepStage.LIGHT), night.stages.map { it.stage })
         // The piece that ended before midnight is not a night of its own on the day before.
         assertNull(db.sleep.night(d23.plusDays(-1), utc))
         assertEquals(listOf(SleepSession(1, before.startSec, after.endSec, 67)), db.sleep.sessions(DayRange(d23.plusDays(-1), d23), utc))
+        // Deleting the night removes both pieces and every stage, the one before midnight included; a nap stays.
+        val nap = db.sleep.insertSession(SleepSession(1, t23 + 13 * 3600L, t23 + 14 * 3600L, null))
+        db.sleep.insertStages(listOf(SleepStageSample(1, t23 + 14 * 3600L, SleepStage.LIGHT)))
+        assertTrue(db.sleep.deleteSession(night.id))
+        assertEquals(1L, count("sleep_session"))
+        assertEquals(1L, count("sleep_stage"))
+        assertEquals(nap, db.sleep.night(d23, utc)!!.id)
+    }
+
+    /**
+     * Gadgetbridge builds the night from the watch's sleep-start and sleep-stop events. A lone start event in the
+     * evening monitoring file is a zero-length piece: it sets the start of the night it joins, is never a night of
+     * its own, and storing it again never shortens the night stored with the same start.
+     */
+    @Test
+    fun aLoneSleepStartEventSetsTheStartAndNeverShortensTheNight() = test {
+        val onset = t23 - 50 * 60L
+        db.sleep.insertSession(SleepSession(1, onset, onset, null)) // sleep-start event, monitoring file
+        assertNull("a lone event is no night", db.sleep.night(d23.plusDays(-1), utc))
+        assertTrue(db.sleep.sessions(DayRange(d23.plusDays(-1), d23), utc).isEmpty())
+        db.sleep.insertSession(SleepSession(1, t23 + 84, t23 + 6 * 3600L, 70)) // the morning's sleep file
+        assertEquals(SleepSession(1, onset, t23 + 6 * 3600L, 70), db.sleep.night(d23, utc)!!.session)
+        // The full night with the same start as the event, then the event stored again: still the full night.
+        db.sleep.insertSession(SleepSession(1, onset, t23 + 6 * 3600L + 600, 71))
+        db.sleep.insertSession(SleepSession(1, onset, onset, null))
+        assertEquals(SleepSession(1, onset, t23 + 6 * 3600L + 600, 71), db.sleep.night(d23, utc)!!.session)
     }
 
     @Test

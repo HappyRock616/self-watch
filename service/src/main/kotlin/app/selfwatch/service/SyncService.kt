@@ -432,7 +432,10 @@ public class SyncService : LifecycleService() {
 
     /** Goes foreground once; false when the rules forbid it or Android refuses. */
     private fun goForeground(): Boolean {
-        if (foreground) return true
+        if (foreground) {
+            refreshForegroundTypes()
+            return true
+        }
         if (!ForegroundRules.canStartForeground(this)) {
             SwLog.i(TAG, "no BLUETOOTH_CONNECT and no companion association; not starting")
             return false
@@ -440,11 +443,12 @@ public class SyncService : LifecycleService() {
         val n = notification(devices.devices.value)
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(ServiceNotifications.ID_CONNECTION, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                startForeground(ServiceNotifications.ID_CONNECTION, n, foregroundTypes())
             } else {
                 startForeground(ServiceNotifications.ID_CONNECTION, n)
             }
             foreground = true
+            shownTypes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) foregroundTypes() else 0
             true
         } catch (e: SecurityException) {
             SwLog.w(TAG, "foreground start refused", e)
@@ -454,6 +458,34 @@ public class SyncService : LifecycleService() {
             SwLog.w(TAG, "foreground start refused", e)
             false
         }
+    }
+
+    /**
+     * Connected device always; location too once the location permission is granted (Android refuses a location
+     * type without it), so the watch's location requests can be answered while Self Watch runs in the background.
+     */
+    private var shownTypes = 0
+
+    /** Adds the location type once the permission arrives (the user granted it while the service ran). */
+    private fun refreshForegroundTypes() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val want = foregroundTypes()
+        if (want == shownTypes) return
+        try {
+            startForeground(ServiceNotifications.ID_CONNECTION, notification(devices.devices.value), want)
+            shownTypes = want
+            SwLog.i(TAG, "foreground types updated (location ${if (want and ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION != 0) "on" else "off"})")
+        } catch (e: RuntimeException) {
+            SwLog.w(TAG, "could not update foreground types", e)
+        }
+    }
+
+    private fun foregroundTypes(): Int {
+        var t = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && app.selfwatch.service.location.PhoneLocation.granted(this)) {
+            t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        }
+        return t
     }
 
     private fun shutdown() {

@@ -18,6 +18,7 @@ import app.selfwatch.AppGraph
 import app.selfwatch.db.SelfWatchDb
 import app.selfwatch.db.SettingKeys
 import app.selfwatch.db.Table
+import app.selfwatch.service.relay.NotificationApps
 import app.selfwatch.service.relay.RelaySettings
 import app.selfwatch.service.relay.WeatherStore
 import kotlinx.coroutines.Dispatchers
@@ -57,13 +58,20 @@ data class NotificationSettingsUiState(
     val access: Boolean = false,
     /** Launcher apps for the deny list. */
     val apps: List<PhoneApp> = emptyList(),
-    /** Packages not relayed (`notify.apps_denied`). */
+    /** Packages the user turned off (`notify.apps_denied`). */
     val denied: Set<String> = emptySet(),
+    /** Packages the user turned on (`notify.apps_allowed`). */
+    val allowed: Set<String> = emptySet(),
+    /** Communication apps on this phone, on by default ([NotificationApps.communication]). */
+    val communication: Set<String> = emptySet(),
     /** The connected watch, if any. */
     val watch: ActiveWatch? = null,
 ) {
     /** What the master switch shows: on only when wanted and access is granted. */
     val on: Boolean get() = wanted && access
+
+    /** True when [pkg]'s notifications go to the watch. */
+    fun sends(pkg: String): Boolean = NotificationApps.sends(pkg, allowed, denied, communication)
 }
 
 /**
@@ -75,6 +83,8 @@ class NotificationSettingsViewModel(
     private val perms: PermissionChecker,
     private val catalog: AppCatalog,
     private val commands: WatchCommands,
+    /** The communication apps on this phone (on by default). */
+    private val communication: () -> Set<String> = { NotificationApps.KNOWN_COMMUNICATION },
 ) : ViewModel() {
     private val tick = MutableStateFlow(0)
     private val apps = MutableStateFlow<List<PhoneApp>?>(null)
@@ -89,13 +99,24 @@ class NotificationSettingsViewModel(
                     access = perms.notificationAccess(),
                     apps = a.orEmpty(),
                     denied = db.settings.getList(SettingKeys.NOTIFY_APPS_DENIED).toSet(),
+                    allowed = db.settings.getList(SettingKeys.NOTIFY_APPS_ALLOWED).toSet(),
+                    communication = defaults,
                     watch = ActiveWatches.load(db),
                 )
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), NotificationSettingsUiState())
 
+    @Volatile private var defaults: Set<String> = NotificationApps.KNOWN_COMMUNICATION
+
     init {
-        viewModelScope.launch { apps.value = withContext(Dispatchers.IO) { catalog.launcherApps() } }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                defaults = communication()
+                // Apps that go to the watch first, then by name.
+                val list = catalog.launcherApps()
+                apps.value = list.sortedWith(compareBy({ it.packageName !in defaults }, { it.label.lowercase() }))
+            }
+        }
     }
 
     /** Re-checks the access (after returning from the system screen). */
@@ -112,11 +133,12 @@ class NotificationSettingsViewModel(
         return on && !perms.notificationAccess()
     }
 
-    /** Relays [pkg]'s notifications ([allowed]) or not. */
+    /** Relays [pkg]'s notifications ([allowed]) or not: an explicit choice that overrides the default. */
     suspend fun setAllowed(pkg: String, allowed: Boolean) {
-        val denied = db.settings.getList(SettingKeys.NOTIFY_APPS_DENIED).toMutableSet()
-        if (allowed) denied.remove(pkg) else denied.add(pkg)
-        db.settings.setList(SettingKeys.NOTIFY_APPS_DENIED, denied.sorted())
+        val (a, d) = NotificationApps.choose(
+            pkg, allowed, db.settings.getList(SettingKeys.NOTIFY_APPS_ALLOWED), db.settings.getList(SettingKeys.NOTIFY_APPS_DENIED),
+        )
+        db.settings.setAll(mapOf(SettingKeys.NOTIFY_APPS_ALLOWED to a.joinToString(","), SettingKeys.NOTIFY_APPS_DENIED to d.joinToString(",")))
     }
 
     /** "Send test notification". */
@@ -130,7 +152,11 @@ class NotificationSettingsViewModel(
     companion object {
         /** Builds the view model from [graph]. */
         fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory {
-            initializer { NotificationSettingsViewModel(graph.db, graph.permissions, graph.appCatalog, graph.watchCommands) }
+            initializer {
+                NotificationSettingsViewModel(graph.db, graph.permissions, graph.appCatalog, graph.watchCommands) {
+                    NotificationApps.communication(graph.appContext)
+                }
+            }
         }
     }
 }

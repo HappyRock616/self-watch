@@ -45,7 +45,8 @@ public object SettingKeys {
     /** Hours between syncs in sync-only mode (int). */
     public const val CONNECTION_SYNC_ONLY_HOURS: String = "connection.sync_only_hours"
 
-    /** Food tracking switch (bool). */
+    /** Retired in 0.0.7 (food tracking is always on); kept only so the old row can be deleted. */
+    @Deprecated("Food tracking is always on")
     public const val FOOD_ENABLED: String = "food.enabled"
 
     /** Installed foods.db data version (int). */
@@ -54,8 +55,14 @@ public object SettingKeys {
     /** Notification relay (bool). */
     public const val NOTIFY_ENABLED: String = "notify.enabled"
 
-    /** Package names whose notifications are not relayed (comma list). */
+    /** Package names whose notifications are not relayed: the user turned them off (comma list). */
     public const val NOTIFY_APPS_DENIED: String = "notify.apps_denied"
+
+    /**
+     * Package names the user turned on (comma list). Apps in neither list follow the default: only communication
+     * apps (texts, chat, email, phone) go to the watch.
+     */
+    public const val NOTIFY_APPS_ALLOWED: String = "notify.apps_allowed"
 
     /** Call relay (bool). */
     public const val CALLS_ENABLED: String = "calls.enabled"
@@ -65,6 +72,18 @@ public object SettingKeys {
 
     /** Show the caller's name (bool). */
     public const val CALLS_SHOW_NAME: String = "calls.show_name"
+
+    /** Calendar events on the watch (bool, off by default; needs the calendar permission). */
+    public const val WATCH_CALENDAR: String = "watch.calendar"
+
+    /** Quick replies to messages offered on the watch (one per line). */
+    public const val WATCH_REPLIES_MESSAGES: String = "watch.replies.messages"
+
+    /** Texts offered on the watch when declining a call (one per line). */
+    public const val WATCH_REPLIES_CALLS: String = "watch.replies.calls"
+
+    /** Contacts on the watch, one per line as "name<TAB>number". */
+    public const val WATCH_CONTACTS: String = "watch.contacts"
 
     /** Weather to watch (bool, on by default: forwards a phone weather app's forecast, no network). */
     public const val WEATHER_ENABLED: String = "weather.enabled"
@@ -199,6 +218,12 @@ public object SettingKeys {
     public fun deviceFakeAuth(deviceId: Long): String = "devices.$deviceId.fake_auth"
 
     /**
+     * Whether watch [deviceId] gets the phone's location: its last known position when the watch asks, and the
+     * phone's GPS while the watch asks for live location (bool, on by default; needs the location permission).
+     */
+    public fun deviceShareLocation(deviceId: Long): String = "devices.$deviceId.share_location"
+
+    /**
      * The watch's running step, distance and calorie totals from its last monitoring file
      * (`MonitoringCarry.encode`), so a reconnect or an app restart does not count the day twice.
      */
@@ -213,18 +238,25 @@ public object SettingKeys {
     /** The firewall key for [feature]: `net.` plus the lower-case enum name, for example `net.food_data`. */
     public fun net(feature: NetFeature): String = "net." + feature.name.lowercase()
 
+    /** When [feature] last got an answer from the internet (epoch seconds), for the Privacy center's "right now". */
+    public fun netLastUse(feature: NetFeature): String = "net.last_use." + feature.name.lowercase()
+
     private val defaults: Map<String, String> = buildMap {
         put(UNITS, "phone")
         put(THEME, "dark")
         put(ACCENT, "#FF8A1F")
         put(CONNECTION_MODE, "always")
         put(CONNECTION_SYNC_ONLY_HOURS, "4")
-        put(FOOD_ENABLED, "true")
         put(NOTIFY_ENABLED, "true")
         put(NOTIFY_APPS_DENIED, "")
+        put(NOTIFY_APPS_ALLOWED, "")
         put(CALLS_ENABLED, "true")
         put(CALLS_SHOW_NUMBER, "false")
         put(CALLS_SHOW_NAME, "false")
+        put(WATCH_CALENDAR, "false")
+        put(WATCH_REPLIES_MESSAGES, "OK\nYes\nNo\nOn my way\nCan't talk now, I'll get back to you soon")
+        put(WATCH_REPLIES_CALLS, "Can't talk now. I'll call you back.\nIn a meeting, I'll call you later.")
+        put(WATCH_CONTACTS, "")
         put(WEATHER_ENABLED, "true")
         put(WEATHER_SOURCE, "broadcast")
         put(GARMIN_FAKE_AUTH, "false")

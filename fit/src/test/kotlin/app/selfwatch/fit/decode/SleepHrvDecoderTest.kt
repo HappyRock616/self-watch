@@ -44,7 +44,32 @@ class SleepHrvDecoderTest {
             batch.sleepStages.map { it.stage },
         )
         assertEquals(listOf(0L, 60, 120, 180, 240, 360), batch.sleepStages.map { it.tSec - t0 })
-        assertEquals(listOf(SleepSession(dev, t0, t0 + 420, 82)), batch.sleepSessions)
+        // No sleep events or summary: first to last marker (each marker ends its stage).
+        assertEquals(listOf(SleepSession(dev, t0, t0 + 360, 82)), batch.sleepSessions)
+    }
+
+    /** The watch's sleep events (event 74, start 0 / stop 1) set the night, as Gadgetbridge builds sleep sessions. */
+    @Test
+    fun sleepEventsGiveTheSession() {
+        val b = fit {
+            msg(1, FitMsg.EVENT, F(253, UINT32, ft(t0)), F(0, ENUM, 74), F(1, ENUM, 0))
+            define(2, FitMsg.SLEEP_LEVEL, listOf(FieldDef(253, 4, UINT32), FieldDef(0, 1, ENUM)))
+            data(2, listOf(ft(t0 + 3600), 3))
+            data(2, listOf(ft(t0 + 27_000), 2))
+            msg(3, FitMsg.EVENT, F(253, UINT32, ft(t0 + 27_000)), F(0, ENUM, 74), F(1, ENUM, 1))
+            msg(4, FitMsg.EVENT, F(253, UINT32, ft(t0 + 100)), F(0, ENUM, 0), F(1, ENUM, 0)) // a timer event: not sleep
+            msg(5, FitMsg.SLEEP_SUMMARY, F(253, UINT32, ft(t0 + 30_000)), F(0, UINT8, 77), F(8, UINT32, ft(t0 + 26_000)), F(10, UINT32, ft(t0 + 600)))
+        }
+        val s = SleepDecoder.decode(ByteArrayInputStream(b), dev).valueOrNull()!!.sleepSessions
+        assertEquals(listOf(SleepSession(dev, t0, t0 + 27_000, 77)), s)
+    }
+
+    @Test
+    fun loneSleepEventsAreZeroLengthPieces() {
+        val start = SleepDecoder.piecesFromEvents(listOf(t0 to true), dev, null)
+        assertEquals(listOf(SleepSession(dev, t0, t0, null)), start)
+        val pair = SleepDecoder.piecesFromEvents(listOf(t0 + 100 to false, t0 to true, t0 + 500 to true), dev, 60)
+        assertEquals(listOf(SleepSession(dev, t0, t0 + 100, 60), SleepSession(dev, t0 + 500, t0 + 500, null)), pair)
     }
 
     @Test
@@ -70,7 +95,7 @@ class SleepHrvDecoderTest {
         val batch = SleepDecoder.decode(ByteArrayInputStream(Synth.sleepNight()), dev).valueOrNull()!!
         assertEquals(450, batch.sleepStages.size)
         val s = batch.sleepSessions.single()
-        assertEquals(450 * 60L, s.endSec - s.startSec)
+        assertEquals(449 * 60L, s.endSec - s.startSec) // first to last marker
         assertEquals(82, s.score)
         val minutes = batch.sleepStages.groupingBy { it.stage }.eachCount()
         assertEquals(450, minutes.values.sum())

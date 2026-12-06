@@ -28,9 +28,12 @@ import kotlin.coroutines.cancellation.CancellationException
  *
  * [ingest] writes the whole batch and marks its sync file done in one database transaction
  * (`HealthWriteDao.ingest`), so a failure leaves nothing behind and the file is retried. The DAO
- * announces the changed tables (`DbChanges.notify`) after the commit; then the minutes are marked
- * moderate or vigorous from their heart rate ([IntensityClassifier], ACSM % of heart-rate reserve from [HrZoneStore]) and
- * the day summaries of the affected days (in the phone's time zone) are rebuilt through [summaries].
+ * announces the changed tables (`DbChanges.notify`) after the commit; then the day summaries of the
+ * affected days (in the phone's time zone) are rebuilt through [summaries].
+ *
+ * Intensity minutes are the watch's own (the monitoring decoder marks the minutes the watch credited), as in
+ * Garmin Connect; nothing re-marks them from heart rate. Before the first batch it writes, [IntensityReset]
+ * clears the heart-rate-based marks older versions stored.
  */
 public class HealthIngest(
     private val db: SelfWatchDb,
@@ -40,6 +43,14 @@ public class HealthIngest(
 ) : HealthSink {
 
     override suspend fun ingest(batch: IngestBatch): Outcome<Unit> {
+        val resetDays = try {
+            IntensityReset.runOnce(db, clock.zone())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SwLog.e(TAG, "clearing old heart-rate intensity marks failed", e)
+            emptySet()
+        }
         try {
             db.healthWrite.ingest(batch, clock.nowSec()).workoutId?.let(onWorkoutAdded)
         } catch (e: CancellationException) {
@@ -53,17 +64,9 @@ public class HealthIngest(
             SwLog.e(TAG, "ingest failed; nothing stored", e)
             return Outcome.Fail(SwError.Io("ingest failed"))
         }
-        val zoneDays = try {
-            classify(batch)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            SwLog.e(TAG, "intensity from heart-rate zones failed", e)
-            emptySet()
-        }
         val builder = summaries ?: return Outcome.Ok(Unit)
         val today = clock.today()
-        val days = (affectedDays(batch, clock.zone()) + zoneDays).filterTo(HashSet()) { it <= today }
+        val days = (affectedDays(batch, clock.zone()) + resetDays).filterTo(HashSet()) { it <= today }
         try {
             builder.refresh(days)
             StepAutoGoal.update(db, clock)
@@ -76,21 +79,12 @@ public class HealthIngest(
         return Outcome.Ok(Unit)
     }
 
-    /** Re-marks the minutes the batch's activity and heart rate touch; returns the days that changed. */
-    private suspend fun classify(batch: IngestBatch): Set<Day> {
-        val times = batch.activity.map { it.tSec } + batch.metrics.filter { it.kind == MetricKind.HEART_RATE }.map { it.tSec }
-        if (times.isEmpty()) return emptySet()
-        val range = TimeRange(times.min() - ZONE_MARGIN_SEC, times.max() + ZONE_MARGIN_SEC)
-        return IntensityClassifier.reclassify(db, range, HrZoneStore(db, clock).current().activeBounds, clock.zone())
-    }
-
     override suspend fun alreadyHave(key: SyncFileKey): Boolean = db.syncFiles.isDone(key)
 
     /** Helpers. */
     public companion object {
         private const val TAG = "HealthIngest"
         private const val HALF_DAY_SEC = 12 * 3600L
-        private const val ZONE_MARGIN_SEC = 120L
 
         /**
          * The local days in [zone] whose summary [batch] can change: the day of every sample, both

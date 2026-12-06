@@ -102,6 +102,19 @@ public class ActivityDao internal constructor(private val db: SelfWatchDb) {
         }
     }
 
+    /**
+     * Clears every moderate or vigorous mark (intensity 2 and up) in one transaction: the minute becomes moving
+     * (1) when it has steps, else still (0). Returns the minutes that changed (their start times).
+     */
+    public suspend fun clearIntensityMarks(): List<Long> {
+        val times = db.read { d -> d.queryList("SELECT DISTINCT t_sec FROM activity_minute WHERE intensity >= 2", null) { c -> c.getLong(0) } }
+        if (times.isEmpty()) return times
+        db.write(setOf(Table.ACTIVITY)) { d ->
+            d.execSQL("UPDATE activity_minute SET intensity = CASE WHEN steps > 0 THEN 1 ELSE 0 END WHERE intensity >= 2")
+        }
+        return times
+    }
+
     /** From the first stored minute to one minute after the last, or null when none is stored. */
     public suspend fun span(): TimeRange? = db.read { d ->
         d.queryOne("SELECT MIN(t_sec), MAX(t_sec) FROM activity_minute", null) { c ->

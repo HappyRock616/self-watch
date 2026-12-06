@@ -9,6 +9,8 @@ package app.selfwatch.net
 
 import app.selfwatch.db.DbChanges
 import app.selfwatch.db.SelfWatchDb
+import app.selfwatch.db.SettingKeys
+import app.selfwatch.db.SettingsStore
 import app.selfwatch.db.Table
 import app.selfwatch.db.dao.NetLogDao
 import app.selfwatch.db.dao.NetLogEntry
@@ -80,7 +82,34 @@ public class NetworkLog internal constructor(
     /** Deletes rows older than [NetLogDao.RETENTION_DAYS] days; returns how many. For the daily tick. */
     public suspend fun prune(): Int = pruneOlder(nowSec() - NetLogDao.RETENTION_DAYS * SECONDS_PER_DAY)
 
-    internal companion object {
+    public companion object {
+        /**
+         * A log that keeps nothing. Production uses it since 0.0.7: Network activity was removed (Garmin servers are
+         * always refused anyway), so no request rows are written. Tests still pass a real log.
+         */
+        public val NONE: NetworkLog = NetworkLog(
+            insert = {},
+            since = { emptyList() },
+            recentRows = { emptyList() },
+            pruneOlder = { 0 },
+            changes = { kotlinx.coroutines.flow.flowOf(Unit) },
+        )
+
+        /**
+         * A log that keeps no request rows, only when each feature last got an answer (setting
+         * [SettingKeys.netLastUse], epoch seconds), so the Privacy center can say what is coming in
+         * from the internet right now. Blocked, offline and failed requests leave it unchanged.
+         */
+        public fun lastUse(settings: SettingsStore): NetworkLog = NetworkLog(
+            insert = { e ->
+                if (e.result >= 0) settings.set(SettingKeys.netLastUse(e.feature), e.tSec.toString())
+            },
+            since = { emptyList() },
+            recentRows = { emptyList() },
+            pruneOlder = { 0 },
+            changes = { kotlinx.coroutines.flow.flowOf(Unit) },
+        )
+
         private const val TAG: String = "NetworkLog"
         private const val METHOD_MAX: Int = 10
         private const val HOST_MAX: Int = 253

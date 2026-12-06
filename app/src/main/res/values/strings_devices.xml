@@ -105,7 +105,7 @@
     <string name="devices_notify_test_sent">Test notification sent</string>
     <string name="devices_notify_apps">Apps</string>
     <string name="devices_notify_apps_loading">Loading apps…</string>
-    <string name="devices_notify_apps_note">Turn an app off to keep its notifications on the phone only.</string>
+    <string name="devices_notify_apps_note">Texts, email and calls are on. Turn on any other app you want on the watch.</string>
 
     <!-- Calls -->
     <string name="devices_calls_master">Show incoming calls on the watch</string>
@@ -177,6 +177,10 @@
     <string name="devices_fake_auth_turn_on">Turn on</string>
     <string name="devices_fake_auth_keep_off">Keep off</string>
     <string name="devices_fake_auth_hint">Your watch asked to sign in to Garmin, so weather and GPS help may stop working. Turn on the switch above to fix it.</string>
+    <string name="devices_share_location">Share the phone\'s location with the watch</string>
+    <string name="devices_share_location_help">The watch gets the phone\'s last known position when it asks, for weather and faster GPS, and the phone\'s GPS while it asks for live location. It goes only to the watch.</string>
+    <string name="devices_share_location_no_permission">Self Watch doesn\'t have location permission yet, so the watch only gets the place of the latest forecast.</string>
+    <string name="devices_share_location_allow">Allow location</string>
 
     <!-- Several devices, Device order and Other devices -->
     <string name="devices_kind_watch">Garmin watch</string>

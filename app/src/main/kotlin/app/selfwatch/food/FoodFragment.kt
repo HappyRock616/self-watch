@@ -78,11 +78,9 @@ class FoodFragment : TabFragment(R.layout.fragment_food, R.menu.menu_food), Entr
         val stack = CardStack(this, CardTab.FOOD, view.findViewById(R.id.food_cards), requireContext().graph.db)
         cards = stack
         stack.start(vm.state.map { it.day }.filterNotNull())
-        val off = view.findViewById<EmptyState>(R.id.food_off)
         val switcher = view.findViewById<View>(R.id.day_switcher)
         dayLabel = view.findViewById(R.id.day_label)
         dayNext = view.findViewById(R.id.day_next)
-        off.onButton = { askTurnOn() }
         savedInstanceState?.getInt(KEY_EXPORT_DAY, 0)?.takeIf { it != 0 }?.let { pendingExportDay = Day(it) }
         view.findViewById<View>(R.id.day_prev).setOnClickListener { vm.previousDay() }
         dayNext.setOnClickListener { vm.nextDay() }
@@ -90,18 +88,16 @@ class FoodFragment : TabFragment(R.layout.fragment_food, R.menu.menu_food), Entr
 
         collectWhileStarted(vm.state) { s ->
             lastState = s
-            val enabled = s.enabled ?: true
-            FoodViews.show(main, enabled)
-            FoodViews.show(switcher, enabled && s.day != null)
-            FoodViews.show(off, !enabled)
-            if (enabled && s.day != null) {
+            FoodViews.show(main, true)
+            FoodViews.show(switcher, s.day != null)
+            if (s.day != null) {
                 vm.checkVegHint()
                 render(s)
             }
         }
         collectWhileStarted(vm.vegHint) {
             val s = lastState
-            if ((s.enabled ?: true) && s.day != null) render(s)
+            if (s.day != null) render(s)
         }
         collectWhileStarted(vm.events) { e ->
             when (e) {
@@ -233,21 +229,6 @@ class FoodFragment : TabFragment(R.layout.fragment_food, R.menu.menu_food), Entr
         }
         pendingExportDay = day
         createExport.launch(CreateFile.Request(DayExport.fileName(day), DayExport.MIME_TYPE))
-    }
-
-    /** "Food tracking is off": turn it on here, or open Settings. */
-    private fun askTurnOn() {
-        val ctx = requireContext()
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle(R.string.food_turn_on_title)
-            .setMessage(R.string.food_turn_on_message)
-            .setPositiveButton(R.string.food_turn_on) { _, _ ->
-                val settings = ctx.graph.settings
-                viewLifecycleOwner.lifecycleScope.launch { settings.setBool(SettingKeys.FOOD_ENABLED, true) }
-            }
-            .setNeutralButton(R.string.me_settings) { _, _ -> startActivity(android.content.Intent(ctx, SettingsActivity::class.java)) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
     }
 
     private fun anchor(): View? = activity?.findViewById<View>(R.id.add_fab)?.takeIf { it.isShown }

@@ -63,22 +63,8 @@ public enum class GarminCapability {
         }
 
         /**
-         * What Self Watch advertises today: the sync/file protocol, time, multi-link, and the Connect IQ
-         * flag the watch checks before app messages, plus notifications, music, find and weather (A16–A19), and
-         * Connect IQ app management, install of every app kind, settings, launch and web requests (A21–A23).
-         * GPS ephemeris is left out, as in the reference.
-         */
-        public val SELF_WATCH: Set<GarminCapability> = EnumSet.of(
-            CONNECT_MOBILE_FIT_LINK, SYNC, DEVICE_INITIATES_SYNC, HOST_INITIATED_SYNC_REQUESTS, EXPLICIT_ARCHIVE,
-            CURRENT_TIME_REQUEST_SUPPORT, MULTI_LINK_SERVICE, CONNECTIQ_WATCH_APP_DOWNLOAD,
-            GNCS, BASIC_MUSIC_CONTROLS, ADVANCED_MUSIC_CONTROLS, FIND_MY_PHONE, FIND_MY_WATCH, WEATHER_CONDITIONS,
-            CONNECTIQ_HTTP, CONNECTIQ_SETTINGS, CONNECTIQ_WIDGET_DOWNLOAD, CONNECTIQ_WATCH_FACE_DOWNLOAD,
-            CONNECTIQ_DATA_FIELD_DOWNLOAD, CONNECTIQ_APP_MANAGEMENT, LAUNCH_REMOTE_CIQ_APP_SUPPORT, HTTP_RAW_RESOURCE_REQUEST,
-        )
-
-        /**
          * The reference's advertised set: every flag except GPS ephemeris, LiveTrack, LiveTrack auto
-         * start and CAPABILITY_104..111, 114..119. A fallback if a watch refuses to sync with [SELF_WATCH].
+         * start and CAPABILITY_104..111, 114..119. Self Watch advertises this set ([SELF_WATCH]).
          *
          * Ref: Gadgetbridge 160beab41 devices/garmin/GarminCapability.java (OUR_CAPABILITIES)
          */
@@ -88,5 +74,12 @@ public enum class GarminCapability {
             remove(LIVETRACK_AUTO_START)
             for (n in (104..111) + (114..119)) remove(valueOf("CAPABILITY_$n"))
         }
+
+        /**
+         * What Self Watch advertises: exactly the reference's set ([REFERENCE]). Saying yes only lets the watch ask;
+         * requests Self Watch has no handler for are answered "unsupported" (GFDI) or "discarded, unknown request"
+         * (protobuf), as the reference does, so nothing stalls.
+         */
+        public val SELF_WATCH: Set<GarminCapability> = REFERENCE
     }
 }

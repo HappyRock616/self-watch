@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Collections
@@ -125,12 +126,14 @@ class MlrTest {
     }
 
     @Test
-    fun givesUpWhenPeerNeverAcks() = runTest {
+    fun keepsRetransmittingLikeTheReference() = runTest {
+        // Gadgetbridge never gives up on retransmits; a dead link ends through Android's disconnect instead.
         val w = Wire(backgroundScope)
         w.mlr.send(byteArrayOf(1))
-        advanceTimeBy(20_000L * (Mlr.MAX_CONSECUTIVE_TIMEOUTS + 2))
+        advanceTimeBy(20_000L * 30)
         runCurrent()
-        assertTrue(w.failed)
+        assertFalse(w.failed)
+        assertTrue("still retransmitting", w.sent.size > 20)
     }
 
     @Test
@@ -163,11 +166,19 @@ class MlrTest {
     }
 
     @Test
-    fun ackOutsideWindowIsIgnored() = runTest {
+    fun ackOutsideWindowResyncsInsteadOfStalling() = runTest {
+        // Another app sharing the watch's link moved the watch's counter on: line up with the watch and keep going.
         val w = Wire(backgroundScope)
         w.mlr.send(byteArrayOf(1))
-        w.mlr.onPacket(peer(40, 0, ByteArray(0)))
+        w.mlr.onPacket(peer(10, 0, ByteArray(0)))
+        assertEquals(0, w.mlr.inFlight)
+        w.sent.clear()
+        w.mlr.send(byteArrayOf(2))
+        assertEquals("next packet uses the watch's number", 10, seq(w.sent.last()))
+        // An old, late ack (behind) changes nothing.
+        w.mlr.onPacket(peer(5, 0, ByteArray(0)))
         assertEquals(1, w.mlr.inFlight)
+        assertFalse(w.failed)
     }
 
     @Test

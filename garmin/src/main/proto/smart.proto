@@ -6,7 +6,7 @@
 
 // The envelope around every Garmin protobuf service message (PROTOBUF_REQUEST/RESPONSE, 5043/5044).
 // Only the services Self Watch uses are listed; any other field survives parsing as an unknown field.
-// Ref: Gadgetbridge 160beab41 GBProtobufGenerator/src/main/proto/garmin/gdi_smart_proto.proto (Smart: 2, 3, 4, 7, 8, 12, 13, 27)
+// Ref: Gadgetbridge 160beab41 GBProtobufGenerator/src/main/proto/garmin/gdi_smart_proto.proto (Smart: 1, 2, 3, 4, 7, 8, 12, 13, 16, 27)
 syntax = "proto2";
 
 package selfwatch.garmin;
@@ -19,11 +19,14 @@ import "installed_apps.proto";
 import "app_settings.proto";
 import "http.proto";
 import "data_transfer.proto";
+import "calendar.proto";
+import "sms_notification.proto";
 
 option java_package = "app.selfwatch.garmin.pb.proto";
 option java_outer_classname = "SmartProto";
 
 message Smart {
+    optional selfwatch.garmin.calendar.CalendarService calendar_events_service = 1;
     optional selfwatch.garmin.http.HttpService connect_iq_http_service = 2;
     optional selfwatch.garmin.apps.InstalledAppsService connect_iq_installed_apps_service = 3;
     optional selfwatch.garmin.appsettings.AppSettingsService connect_iq_app_settings_service = 4;
@@ -31,5 +34,6 @@ message Smart {
     optional selfwatch.garmin.status.DeviceStatusService device_status_service = 8;
     optional selfwatch.garmin.find.FindMyWatchService find_my_watch_service = 12;
     optional selfwatch.garmin.core.CoreService core_service = 13;
+    optional selfwatch.garmin.sms.SmsNotificationService sms_notification_service = 16;
     optional selfwatch.garmin.credentials.CredentialsService credentials_service = 27;
 }

@@ -170,11 +170,9 @@ class OnboardingViewModelTest {
     fun skipSetupFinishesFromAnyStep() {
         val vm = vm()
         vm.next()
-        vm.setFoodEnabled(false)
         vm.finish()
         MeTestSupport.waitFor("finished") { vm.state.value.finished }
         assertTrue(runBlocking { app.graph.settings.getBool(SettingKeys.ONBOARDING_DONE) })
-        MeTestSupport.waitFor("food off") { !runBlocking { app.graph.settings.getBool(SettingKeys.FOOD_ENABLED, true) } }
     }
 
     @Test

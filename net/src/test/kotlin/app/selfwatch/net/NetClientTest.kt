@@ -242,6 +242,28 @@ class NetClientTest {
     }
 
     @Test
+    fun garminServersAreNeverContactedForAnyFeature() {
+        var opened = 0
+        val c = client(open = { opened++; it.openConnection() })
+        for (f in NetFeature.entries.filter { it != NetFeature.LOCAL_PHONE_APP }) {
+            for (u in listOf("https://api.gcs.garmin.com/ephemeris/x", "https://connectapi.garmin.com/oauth/x", "https://GARMIN.CN/", "https://w.dciwx.com/")) {
+                val r = send(get(u, feature = f), c)
+                assertTrue("$f $u", r.errorOrNull() is SwError.Blocked)
+            }
+        }
+        assertEquals("no connection may be opened", 0, opened)
+        assertTrue(logged.isNotEmpty() && logged.all { it.result == NetLogEntry.BLOCKED })
+    }
+
+    @Test
+    fun redirectToGarminIsRefused() {
+        val s = server { _, out -> TinyHttpServer.respond(out, 302, headers = mapOf("Location" to "https://api.gcs.garmin.com/ephemeris/x")) }
+        val r = send(get(s.url("/r")))
+        assertTrue(r.errorOrNull() is SwError.Protocol)
+        assertEquals(listOf("127.0.0.1"), logged.map { it.host })
+    }
+
+    @Test
     fun bodyOverLimitFails() {
         val big = ByteArray(5_000) { 7 }
         val s = server { req, out ->

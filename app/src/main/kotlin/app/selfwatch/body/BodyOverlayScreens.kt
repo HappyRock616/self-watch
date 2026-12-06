@@ -225,8 +225,11 @@ object BodyOverlayLayers {
         return out
     }
 
-    /** O6: weekly intensity minutes as bars (right axis) and the 4-week rolling resting heart rate (left axis). */
-    fun heartTrend(ctx: Context, o: HeartTrendOverlay, zone: ZoneId): List<ChartLayer> {
+    /**
+     * O6: weekly intensity minutes as bars (right axis) and, unless [withResting] is false, the 4-week rolling resting
+     * heart rate (left axis). Activity shows the intensity bars alone.
+     */
+    fun heartTrend(ctx: Context, o: HeartTrendOverlay, zone: ZoneId, withResting: Boolean = true): List<ChartLayer> {
         val out = ArrayList<ChartLayer>()
         if (o.intensityMin.any { it >= 0 }) {
             out += BarLayer(
@@ -234,7 +237,7 @@ object BodyOverlayLayers {
                 o.firstDay.startSec(zone), WEEK_SEC, o.intensityMin, unit = ctx.getString(R.string.unit_min),
             )
         }
-        if (o.restBpm.isNotEmpty()) {
+        if (withResting && o.restBpm.isNotEmpty()) {
             out += LineLayer(
                 HeartTrendOverlay.RESTING, ctx.getString(R.string.heart_trend_layer_resting), ChartScreens.series(ctx, 0), Axis.LEFT,
                 LongArray(o.restDays.size) { ChartScreens.noon(o.restDays[it], zone) }, o.restBpm,

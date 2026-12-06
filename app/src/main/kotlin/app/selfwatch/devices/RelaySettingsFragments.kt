@@ -43,6 +43,7 @@ internal fun sendText(ctx: Context, o: SendOutcome, @StringRes sent: Int): Strin
 class NotificationSettingsFragment : DetailFragment() {
 
     private val vm: NotificationSettingsViewModel by viewModels { NotificationSettingsViewModel.factory(requireContext().graph) }
+    private val extras = WatchExtrasCard(this)
 
     private lateinit var master: MaterialSwitch
     private lateinit var accessNote: TextView
@@ -70,6 +71,8 @@ class NotificationSettingsFragment : DetailFragment() {
                 DevicesUi.toast(ctx, sendText(ctx, vm.sendTest(), R.string.devices_notify_test_sent))
             }
         }
+
+        extras.build(column)
 
         val appsCard = Views.card(column, getString(R.string.devices_notify_apps))
         val a = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -136,7 +139,7 @@ class NotificationSettingsFragment : DetailFragment() {
             }
         }
         for ((pkg, sw) in switches) {
-            sw.isChecked = pkg !in s.denied
+            sw.isChecked = s.sends(pkg)
             sw.isEnabled = s.on
         }
         updating = false

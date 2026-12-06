@@ -18,6 +18,7 @@ import app.selfwatch.model.watch.WatchEvent
 import kotlinx.coroutines.sync.withPermit
 import app.selfwatch.service.device.WatchLink
 import app.selfwatch.service.device.WebRequestHandler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -113,6 +114,10 @@ public class WebRequestRouter(
     private val maxConcurrent: Int = MAX_CONCURRENT,
     private val ephemerisStore: EphemerisStore? = null,
     private val nowSec: () -> Long = { System.currentTimeMillis() / 1000L },
+    /** The GPS help switch (Privacy center); GPS help is served from the stored file only while it is on. */
+    private val gpsAssistAllowed: suspend () -> Boolean = { true },
+    /** Told whether each GPS help or watch app request worked (the status lights); never blocks the answer. */
+    private val onResult: (suspend (NetFeature, Boolean) -> Unit)? = null,
 ) : WebRequestHandler {
     private val pending = HashMap<Long, Job>()
 
@@ -135,11 +140,30 @@ public class WebRequestRouter(
             try {
                 val r = running.withPermit { answer(event) }
                 send(from, r)
+                reportResult(event, r)
             } finally {
                 synchronized(pending) { pending.remove(key) }
             }
         }
         synchronized(pending) { pending.put(key, job)?.cancel() }
+    }
+
+    /** Tells [onResult] how a GPS help or watch app request ended (HTTP 2xx/3xx counts as working). */
+    private suspend fun reportResult(req: WatchEvent.WebRequest, r: WatchCommand.WebResponse) {
+        val cb = onResult ?: return
+        val ephemeris = req.headers.any { (k, v) -> k.equals(EPHEMERIS_HEADER, ignoreCase = true) && v == "1" }
+        val feature = when (route(req.url, ephemeris)) {
+            WebRoute.GpsAssist -> NetFeature.GPS_ASSIST
+            WebRoute.Internet -> NetFeature.WATCH_APP_WEB
+            else -> return
+        }
+        try {
+            cb(feature, r.status in 200..399)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SwLog.w(TAG, "web result report failed", e)
+        }
     }
 
     private suspend fun send(from: WatchLink, r: WatchCommand.WebResponse) {
@@ -165,6 +189,7 @@ public class WebRequestRouter(
             WebRoute.Internet -> NetFeature.WATCH_APP_WEB
             WebRoute.GpsAssist -> NetFeature.GPS_ASSIST
         }
+        if (feature == NetFeature.GPS_ASSIST) return gpsAssist(req, method)
         val store = ephemerisStore.takeIf { feature == NetFeature.GPS_ASSIST && method == "GET" }
         // GPS help files are raw downloads the garmin driver hands over by data transfer and checks against the
         // watch's own max_size, so they get their own limit: a week of GPS+GLONASS+Galileo+QZSS was 66,048 bytes on
@@ -222,6 +247,33 @@ public class WebRequestRouter(
             }
         }
     }
+
+    /**
+     * GPS help is never fetched: Garmin's satellite server is never contacted. The watch gets the copy stored on the
+     * phone, with the reference's ETag check (304 when the watch already has it); with no copy it gets a network
+     * error, as Gadgetbridge answers when it has no AGPS file. The switch [NetFeature.GPS_ASSIST] still turns it off.
+     * Ref: Gadgetbridge 160beab41 service/devices/garmin/http/interceptors/AgpsInterceptor.java (local file only,
+     * etag = quoted MD5 of the file, if-none-match → 304, cache-control max-age=14400)
+     */
+    private suspend fun gpsAssist(req: WatchEvent.WebRequest, method: String): WatchCommand.WebResponse {
+        if (method != "GET" || !gpsAssistAllowed()) return error(req.requestId, WebStatus.NETWORK_ERROR)
+        val cached = ephemerisStore?.load(req.url)
+        if (cached == null || cached.body.isEmpty() || cached.body.size > maxEphemerisBytes) {
+            SwLog.i(TAG, "GPS help asked for, but no satellite file is stored on the phone")
+            return error(req.requestId, WebStatus.NETWORK_ERROR)
+        }
+        val etag = "\"" + md5Hex(cached.body) + "\""
+        val ifNoneMatch = req.headers.entries.firstOrNull { it.key.equals("If-None-Match", ignoreCase = true) }?.value
+        if (ifNoneMatch == etag) {
+            SwLog.i(TAG, "GPS help: the watch already has the stored file (304)")
+            return WatchCommand.WebResponse(req.requestId, HTTP_NOT_MODIFIED, ByteArray(0), null)
+        }
+        SwLog.i(TAG, "GPS help answered from the stored file (${cached.body.size} bytes, no network)")
+        return WatchCommand.WebResponse(req.requestId, HTTP_OK, cached.body, cached.contentType)
+    }
+
+    private fun md5Hex(b: ByteArray): String =
+        java.security.MessageDigest.getInstance("MD5").digest(b).joinToString("") { "%02x".format(it) }
 
     private fun error(id: Int, status: Int) = WatchCommand.WebResponse(id, status, ByteArray(0), null)
 

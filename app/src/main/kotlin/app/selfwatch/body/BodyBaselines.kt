@@ -220,7 +220,7 @@ object BodySignalsMath {
     const val BASELINE_NIGHTS: Int = 28
 
     /** Nights with a value a signal's baseline needs. */
-    const val BASELINE_MIN: Int = 7
+    const val BASELINE_MIN: Int = 14
 
     /** Signals that must rise together for the card to say "take it easy". */
     const val FLAG_COUNT: Int = 2

@@ -43,9 +43,8 @@ class AddSheet : SwSheet() {
 
     override fun onCreateSheetContent(inflater: LayoutInflater, container: ViewGroup?): View {
         val ctx = inflater.context
-        val foodEnabled = requireArguments().getBoolean(ARG_FOOD, true)
         val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        for (item in items(foodEnabled)) {
+        for (item in Item.entries) {
             val label = getString(item.label)
             val row = ListRow(ctx).apply {
                 id = View.generateViewId()
@@ -76,13 +75,8 @@ class AddSheet : SwSheet() {
     companion object {
         /** Fragment tag. */
         const val TAG: String = "add_sheet"
-        private const val ARG_FOOD = "food_enabled"
 
-        /** The items shown when food tracking is [foodEnabled] or not. */
-        fun items(foodEnabled: Boolean): List<Item> = Item.entries.filter { foodEnabled || !it.isFood }
-
-        /** A new sheet. */
-        fun newInstance(foodEnabled: Boolean): AddSheet =
-            AddSheet().apply { arguments = Bundle().apply { putBoolean(ARG_FOOD, foodEnabled) } }
+        /** A new sheet (every item; food tracking is always on). */
+        fun newInstance(): AddSheet = AddSheet()
     }
 }

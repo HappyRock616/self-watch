@@ -16,6 +16,7 @@ import android.widget.TextView
 import app.selfwatch.SelfWatchApp
 import app.selfwatch.cards.CardStore
 import app.selfwatch.cards.MainGoal
+import app.selfwatch.devices.WatchPermissionsActivity
 import app.selfwatch.food.cards.BurnSource
 import app.selfwatch.food.cards.WeightGoalMath
 import app.selfwatch.model.food.GoalKind
@@ -84,7 +85,9 @@ class MePageScreensTest {
         val shown = texts(root)
         assertFalse("recipe book row hidden", shown.any { it.contains("Starter recipe book") })
         assertTrue(shown.any { it.contains("Barcode lookups") })
-        assertTrue(shown.any { it.contains("Sends a scanned barcode") })
+        assertTrue(shown.any { it.contains("Open Food Facts: barcodes") })
+        MeTestSupport.waitFor("right now", { texts(root).joinToString(" | ") }) { texts(root).any { it.contains("in the last 24 hours") } }
+        assertFalse("promise moved to About", shown.any { it.contains("No account, ads or analytics") })
 
         // Not granted, never asked: the row asks with the system dialog.
         val camera = root.findViewWithTag<ListRow>("perm_camera")
@@ -94,24 +97,47 @@ class MePageScreensTest {
         assertNotNull(asked)
         assertTrue(asked.requestedPermissions.contains(Manifest.permission.CAMERA))
 
-        // Special access opens its Android page.
-        val listener = root.findViewWithTag<ListRow>("perm_notification_access")
-        if (listener != null) {
-            listener.performClick()
+        // The watch's permissions are not here any more: one row leads to Devices -> Permissions.
+        assertEquals(null, root.findViewWithTag<View>("perm_notification_access"))
+        assertEquals(null, root.findViewWithTag<View>("perm_contacts"))
+        root.findViewWithTag<ListRow>("privacy_watch_permissions").performClick()
+        assertEquals(WatchPermissionsActivity::class.java.name, shadowOf(a).nextStartedActivity?.component?.className)
+        assertFalse(NetFeature.RECIPE_BOOK.defaultOn)
+    }
+
+    @Test
+    fun watchPermissionsOpenTheirOwnAndroidPages() {
+        val a = Robolectric.buildActivity(WatchPermissionsActivity::class.java).setup().get()
+        val root = a.window.decorView
+        MeTestSupport.waitFor("rows", { texts(root).joinToString(" | ") }) { root.findViewWithTag<View>("perm_location") != null }
+        assertNotNull("calendar listed", root.findViewWithTag<View>("perm_calendar"))
+        assertEquals("camera is the app's, not the watch's", null, root.findViewWithTag<View>("perm_camera"))
+
+        // Location asks for precise and approximate together.
+        root.findViewWithTag<ListRow>("perm_location").performClick()
+        val asked = shadowOf(a).lastRequestedPermission
+        assertNotNull(asked)
+        assertTrue(asked.requestedPermissions.contains(Manifest.permission.ACCESS_FINE_LOCATION))
+        assertTrue(asked.requestedPermissions.contains(Manifest.permission.ACCESS_COARSE_LOCATION))
+
+        // Special access opens its own Android page.
+        root.findViewWithTag<ListRow>("perm_notification_access")?.let { row ->
+            row.performClick()
             val next: Intent? = shadowOf(a).nextStartedActivity
             assertTrue(next?.action, next?.action == Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS || next?.action == Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
         }
         root.findViewWithTag<ListRow>("perm_battery_optimization")?.let { row ->
             row.performClick()
-            assertEquals(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, shadowOf(a).nextStartedActivity?.action)
+            val next = shadowOf(a).nextStartedActivity
+            assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, next?.action)
+            assertEquals("battery", next?.getStringExtra(":settings:fragment_args_key"))
         }
-        assertFalse(NetFeature.RECIPE_BOOK.defaultOn)
     }
 
     @Test
     fun grantedPermissionOpensTheAppPageToTakeItBack() {
         shadowOf(app).grantPermissions(Manifest.permission.READ_CONTACTS)
-        val a = Robolectric.buildActivity(PrivacyActivity::class.java).setup().get()
+        val a = Robolectric.buildActivity(WatchPermissionsActivity::class.java).setup().get()
         val root = a.window.decorView
         MeTestSupport.waitFor("contacts row") { root.findViewWithTag<View>("perm_contacts") != null }
         val row = root.findViewWithTag<ListRow>("perm_contacts")
@@ -120,6 +146,7 @@ class MePageScreensTest {
         val next = shadowOf(a).nextStartedActivity
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, next?.action)
         assertEquals(app.packageName, next?.data?.schemeSpecificPart)
+        assertEquals("Permissions row highlighted", "permission_settings", next?.getStringExtra(":settings:fragment_args_key"))
     }
 
     @Test

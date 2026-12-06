@@ -44,6 +44,13 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
 
+            <!-- Watch status lights: Bluetooth, sync, weather, notifications, internet, location (WatchStatusCard). -->
+            <app.selfwatch.ui.components.SwCard
+                android:id="@+id/watch_status_card"
+                style="@style/Widget.SelfWatch.TabCard"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
             <app.selfwatch.ui.components.SwCard
                 android:id="@+id/data_card"
                 style="@style/Widget.SelfWatch.TabCard"

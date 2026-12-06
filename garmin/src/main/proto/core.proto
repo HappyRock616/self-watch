@@ -7,7 +7,9 @@
 // Core service: sync handshake, location requests, connection-ready notification.
 // Ref: Gadgetbridge 160beab41 GBProtobufGenerator/src/main/proto/garmin/gdi_core.proto
 //   CoreService (1, 2, 3, 4, 14), SyncRequest (1), SyncResponse (1; statuses 0..2),
-//   GetLocationRequest (1), GetLocationResponse (1; statuses 1..5)
+//   GetLocationRequest (1), GetLocationResponse (1, 2; statuses 1..5), LocationData (1-6, 9, 10),
+//   LocationUpdatedSetEnabledRequest/Response (CoreService 5, 6), LocationUpdatedNotification (CoreService 7),
+//   ScPoint (gdi_data_types.proto)
 syntax = "proto2";
 
 package selfwatch.garmin.core;
@@ -20,6 +22,9 @@ message CoreService {
     optional SyncResponse sync_response = 2;
     optional GetLocationRequest get_location_request = 3;
     optional GetLocationResponse get_location_response = 4;
+    optional LocationUpdatedSetEnabledRequest location_updated_set_enabled_request = 5;
+    optional LocationUpdatedSetEnabledResponse location_updated_set_enabled_response = 6;
+    optional LocationUpdatedNotification location_updated_notification = 7;
     optional ConnectionReadyNotification connection_ready_notification = 14;
 }
 
@@ -49,6 +54,64 @@ message GetLocationResponse {
         TRY_AGAIN_LATER = 5;
     }
     required Status status = 1;
+    optional LocationData location_data = 2;
+}
+
+// Semicircles: degrees * 2^31 / 180.
+message ScPoint {
+    required sint32 lat = 1;
+    required sint32 lon = 2;
+}
+
+message LocationData {
+    enum DataType {
+        SIGNIFICANT_LOCATION = 0;
+        GENERAL_LOCATION = 1;
+        REALTIME_TRACKING = 2;
+        INREACH_TRACKING = 3;
+        TRACKING_EVENT = 4;
+    }
+    optional ScPoint position = 1;
+    optional float altitude = 2;
+    optional uint32 timestamp = 3;
+    optional float horizontal_accuracy = 4;
+    optional float vertical_accuracy = 5;
+    optional DataType datatype = 6;
+    optional float course = 9;
+    optional float speed = 10;
+}
+
+message LocationUpdatedNotification {
+    repeated LocationData location_data = 1;
+}
+
+message LocationUpdatedSetEnabledRequest {
+    message Request {
+        optional LocationData.DataType requested = 1;
+        optional uint32 min_update_threshold = 2;
+        optional float distance_threshold = 3;
+    }
+    required bool enabled = 1;
+    repeated Request requests = 2;
+}
+
+message LocationUpdatedSetEnabledResponse {
+    enum Status {
+        OK = 1;
+        NOT_AVAILABLE = 2;
+    }
+    message RequestStatus {
+        enum Status {
+            OK = 1;
+            NOT_AVAILABLE = 2;
+            UNSUPPORTED_CRITERIA = 3;
+            GENERIC_ERROR = 4;
+        }
+        optional LocationData.DataType requested = 1;
+        optional Status status = 2;
+    }
+    required Status status = 1;
+    repeated RequestStatus requests = 2;
 }
 
 message ConnectionReadyNotification {

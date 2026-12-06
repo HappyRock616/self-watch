@@ -35,22 +35,42 @@ import app.selfwatch.ui.R as UiR
 
 /**
  * C18 Resting heart rate, as Garmin shows it (card design standard): today's value (the watch's, else the
- * 4-week average) with "7-day avg 62" as its tag, and the rolling 4-week average over 90 days as a trend
- * line with your usual band shaded. Small form: the number and the trend line. Opens Heart.
+ * 4-week average) with "7-day avg 62" as its tag, and each day's resting heart rate over the last 30 days as a
+ * line with your usual band shaded (the 4-week baseline ± 2 bpm, else the 7-day average ± 2 bpm). Small form: the
+ * number and the line. Opens Heart on the month, where the resting heart rate line is.
  */
 object RestingHrCard : Card<RestingHrCard.Data>("resting_hr", CardTab.BODY, R.string.card_resting_hr, R.string.card_resting_hr_summary) {
 
-    /** The trend (null with fewer than a week of readings in 4 weeks), today's value and the 7-day average. */
-    data class Data(val trend: RestingHrTrend?, val todayBpm: Int? = null, val sevenDayBpm: Int? = null)
+    /**
+     * The trend (null with fewer than a week of readings in 4 weeks), today's value, the 7-day average and each day's
+     * value over the last [SPARK_DAYS] days (oldest first, null for a day without one).
+     */
+    data class Data(
+        val trend: RestingHrTrend?,
+        val todayBpm: Int? = null,
+        val sevenDayBpm: Int? = null,
+        val daily: List<Int?> = emptyList(),
+    ) {
+        /** Days with a value in [daily]. */
+        val dailyCount: Int get() = daily.count { it != null }
+
+        /** Something to show: the trend, or at least one day's value. */
+        val hasValue: Boolean get() = trend != null || todayBpm != null || sevenDayBpm != null
+    }
+
+    /** Days in the line. */
+    const val SPARK_DAYS: Int = 30
 
     override val tables: Set<Table> = setOf(Table.DAY_SUMMARY, Table.METRIC)
 
     override suspend fun load(env: CardEnv): Data {
         val loader = BodyTrendLoader(env.db, env.clock)
         val today = env.clock.today()
-        val week = loader.restingByDay(app.selfwatch.model.time.DayRange(today.plusDays(-6), today))
+        val month = loader.restingByDay(app.selfwatch.model.time.DayRange(today.plusDays(1 - SPARK_DAYS), today))
+        val week = month.filterKeys { it >= today.plusDays(-6) }
         val avg = week.values.takeIf { it.isNotEmpty() }?.average()?.let { Math.round(it).toInt() }
-        return Data(loader.restingHr(), week[today], avg)
+        val daily = (SPARK_DAYS - 1 downTo 0).map { month[today.plusDays(-it)] }
+        return Data(loader.restingHr(), week[today], avg, daily)
     }
 
     override val needs: Set<DataKind> = setOf(DataKind.RESTING_HR, DataKind.HEART_RATE)
@@ -87,27 +107,30 @@ object RestingHrCard : Card<RestingHrCard.Data>("resting_hr", CardTab.BODY, R.st
     override fun createSmallGraphic(ctx: Context): View = BodyVisuals.smallTrend(ctx)
 
     override fun bindSmallGraphic(graphic: View, data: Data) {
-        val t = data.trend
         val line = graphic as TrendLineView
-        if (t == null || t.rolling.size < 2) {
-            CardVisuals.show(line, false)
-            return
-        }
-        bindTrend(line, t)
+        val shown = data.dailyCount >= 2
+        CardVisuals.show(line, shown)
+        if (shown) bindDaily(line, data)
     }
 
-    /** Shows the 90-day rolling average on [line] with the usual band and labeled ends. */
-    fun bindTrend(line: TrendLineView, t: RestingHrTrend) {
+    /**
+     * Shows each day's resting heart rate on [line] (days without a value left out), the usual band (baseline ± 2,
+     * else the 7-day average ± 2) and the ends labeled with real dates ("30 days ago" … "Today").
+     */
+    fun bindDaily(line: TrendLineView, data: Data) {
         val ctx = line.context
+        val firstIdx = data.daily.indexOfFirst { it != null }
+        val values = data.daily.filterNotNull()
         line.color = ChartPalette.of(ctx).series(2)
-        line.values = FloatArray(t.rolling.size) { t.rolling[it].toFloat() }
-        line.band = t.baselineBpm?.let { (it - RestingHrMath.STEADY_BPM).toFloat() to (it + RestingHrMath.STEADY_BPM).toFloat() }
-        line.startLabel = BodyVisuals.daysAgo(ctx, t.rolling.size - 1)
+        line.values = FloatArray(values.size) { values[it].toFloat() }
+        val center = data.trend?.baselineBpm ?: data.sevenDayBpm
+        line.band = center?.let { (it - RestingHrMath.STEADY_BPM).toFloat() to (it + RestingHrMath.STEADY_BPM).toFloat() }
+        line.startLabel = BodyVisuals.daysAgo(ctx, data.daily.size - 1 - firstIdx)
         line.endLabel = ctx.getString(R.string.body1_today)
     }
 
     override fun openDetail(host: CardHost): Boolean {
-        host.open(HeartDetailFragment())
+        host.open(HeartDetailFragment.forRestingHr())
         return true
     }
 
@@ -119,26 +142,27 @@ object RestingHrCard : Card<RestingHrCard.Data>("resting_hr", CardTab.BODY, R.st
         private val empty = find<EmptyState>(R.id.resting_hr_empty)
 
         init {
-            root.setOnClickListener { host.open(HeartDetailFragment()) }
+            root.setOnClickListener { host.open(HeartDetailFragment.forRestingHr()) }
             tile.setValueAppearance(UiR.style.TextAppearance_SelfWatch_Display_Number)
         }
 
         override fun bind(data: Data) {
             val ctx = root.context
             val t = data.trend
-            for (v in listOf(tile, trend)) CardVisuals.show(v, t != null)
-            CardVisuals.show(empty, t == null)
-            if (t == null) {
+            CardVisuals.show(tile, data.hasValue)
+            CardVisuals.show(empty, !data.hasValue)
+            if (!data.hasValue) {
+                CardVisuals.show(trend, false)
                 root.contentDescription = ctx.getString(R.string.rhr_card_empty)
                 return
             }
-            tile.value = (data.todayBpm ?: t.currentBpm).toString()
+            tile.value = (data.todayBpm ?: t?.currentBpm ?: data.sevenDayBpm).toString()
             tile.unit = ctx.getString(R.string.unit_bpm)
             tile.label = tag(ctx, data)
-            CardVisuals.show(trend, t.rolling.size >= 2)
-            if (t.rolling.size >= 2) bindTrend(trend, t)
-            val d = t.deltaBpm
-            val status = when (t.status) {
+            CardVisuals.show(trend, data.dailyCount >= 2)
+            if (data.dailyCount >= 2) bindDaily(trend, data)
+            val d = t?.deltaBpm
+            val status = when (t?.status) {
                 null -> ctx.getString(R.string.rhr_card_no_baseline)
                 RangeStatus.WITHIN -> ctx.getString(R.string.rhr_card_steady)
                 RangeStatus.BELOW -> ctx.getString(R.string.rhr_card_lower, "−" + abs(d ?: 0))

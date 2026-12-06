@@ -94,7 +94,6 @@ class MainActivity : SwActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { vm.foodEnabled.collect { updateFab() } }
                 // Fresh data while the app is on screen (no need to tap Sync now); see OpenAppSync.
                 launch { openAppSync.runWhileOnScreen() }
             }
@@ -128,13 +127,13 @@ class MainActivity : SwActivity() {
 
     private fun updateFab() {
         val tab = vm.tab.value
-        val visible = tab.hasAddButton && (tab != Tab.FOOD || vm.foodEnabled.value)
+        val visible = tab.hasAddButton
         if (visible) fab.show() else fab.hide()
     }
 
     private fun openAddSheet() {
         if (supportFragmentManager.findFragmentByTag(AddSheet.TAG) != null) return
-        AddSheet.newInstance(vm.foodEnabled.value).show(supportFragmentManager, AddSheet.TAG)
+        AddSheet.newInstance().show(supportFragmentManager, AddSheet.TAG)
     }
 
     private fun padFabForSideInsets(view: View) {

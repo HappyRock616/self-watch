@@ -88,7 +88,7 @@ object BodySignalsCard : Card<SignalsInfo>("body_signals", CardTab.BODY, R.strin
             val bar = group.getChildAt(i) as RangeBarView
             val s = readings.getOrNull(i)
             CardVisuals.show(bar, s != null)
-            if (s != null) bindBar(bar, s)
+            if (s != null) bindBar(bar, s, data.units)
         }
         CardVisuals.show(group, readings.isNotEmpty())
     }
@@ -118,13 +118,37 @@ object BodySignalsCard : Card<SignalsInfo>("body_signals", CardTab.BODY, R.strin
 
     /**
      * Shows [s] on [bar]: the usual band around the baseline (mean ± the rise that counts, or one standard
-     * deviation when wider), lower in neutral, higher in the "watch" color, and the marker at last night.
+     * deviation when wider) with its two ends labeled in real units ("58" and "62" bpm), lower in neutral, higher in
+     * the "watch" color, and the marker at last night.
      */
-    fun bindBar(bar: RangeBarView, s: SignalReading) {
+    fun bindBar(bar: RangeBarView, s: SignalReading, units: Units = Units.METRIC) {
         val c = LevelColors.of(bar.context)
         val mean = (s.value - s.deviation).toFloat()
         val half = maxOf(s.kind.minRise.toDouble(), s.sd).toFloat()
-        BodyVisuals.bindUsual(bar, mean - half, mean + half, s.value.toFloat(), null, null, below = c.scaleNeutral, above = c.scaleOff)
+        val lo = mean - half
+        val hi = mean + half
+        BodyVisuals.bindUsual(
+            bar, lo, hi, s.value.toFloat(), value(bar.context, s.kind, lo.toDouble(), units), value(bar.context, s.kind, hi.toDouble(), units),
+            below = c.scaleNeutral, above = c.scaleOff,
+        )
+    }
+
+    /** [stored] (the kind's stored scale) as a short number in display units: "62", "14.2", "+0.4°". */
+    fun value(ctx: Context, kind: SignalKind, stored: Double, units: Units): String = when (kind) {
+        SignalKind.RESTING_HR -> Fmt.number(stored, 0)
+        SignalKind.RESPIRATION -> Fmt.number(stored / kind.scale, 1)
+        SignalKind.SKIN_TEMP -> {
+            val d = Fmt.temperatureDelta(stored / kind.scale, units)
+            val sign = if (d > 0.05) "+" else if (d < -0.05) "−" else ""
+            sign + Fmt.number(abs(d), 1) + "°"
+        }
+    }
+
+    /** The unit shown after a row's value. */
+    fun unitOf(ctx: Context, kind: SignalKind): String = when (kind) {
+        SignalKind.SKIN_TEMP -> ""
+        SignalKind.RESTING_HR -> ctx.getString(R.string.unit_bpm)
+        SignalKind.RESPIRATION -> ctx.getString(R.string.unit_breaths)
     }
 
     /** A signed deviation of [kind] in display units: "+0.4 °C" (or "+0.7 °F"), "−2 bpm", "+1.1 br/min". */
@@ -179,10 +203,14 @@ object BodySignalsCard : Card<SignalsInfo>("body_signals", CardTab.BODY, R.strin
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, LABEL_WEIGHT),
                 )
                 val bar = RangeBarView(ctx)
-                bindBar(bar, s)
+                bindBar(bar, s, data.units)
                 row.addView(bar, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, BAR_WEIGHT).apply { marginStart = Views.dp(ctx, 8) })
-                val tag = Views.text(ctx, UiR.style.TextAppearance_SelfWatch_Body, ctx.getString(if (s.up) R.string.body1_signal_up else R.string.body1_signal_ok)).apply {
+                // Last night's value with its unit small, and an arrow when it is above your usual range.
+                val shown = value(ctx, s.kind, s.value.toDouble(), data.units) + (if (s.up) " ↑" else "")
+                val unit = unitOf(ctx, s.kind)
+                val tag = Views.text(ctx, UiR.style.TextAppearance_SelfWatch_Body_Number, "").apply {
                     gravity = Gravity.END
+                    text = app.selfwatch.cards.UnitText.smallUnits(if (unit.isEmpty()) shown else "$shown $unit")
                     if (s.up) setTextColor(off)
                 }
                 row.addView(tag, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, TAG_WEIGHT).apply { marginStart = Views.dp(ctx, 8) })
@@ -195,9 +223,9 @@ object BodySignalsCard : Card<SignalsInfo>("body_signals", CardTab.BODY, R.strin
         }
 
         private companion object {
-            const val LABEL_WEIGHT = 1.1f
-            const val BAR_WEIGHT = 1.6f
-            const val TAG_WEIGHT = 0.6f
+            const val LABEL_WEIGHT = 1.0f
+            const val BAR_WEIGHT = 1.5f
+            const val TAG_WEIGHT = 0.9f
         }
     }
 }

@@ -133,7 +133,7 @@
 
     <!-- O2 sleep and calories -->
     <string name="sleep_calories_title">Sleep and calories</string>
-    <string name="sleep_calories_chart">Sleep and next-day calories</string>
+    <string name="sleep_calories_chart">Sleep vs. calories</string>
     <string name="sleep_calories_layer_sleep">Sleep</string>
     <string name="sleep_calories_layer_kcal">Calories eaten</string>
     <string name="sleep_calories_range_4w">4 weeks</string>

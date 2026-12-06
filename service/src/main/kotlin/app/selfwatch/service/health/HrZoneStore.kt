@@ -57,19 +57,13 @@ public class HrZoneStore(private val db: SelfWatchDb, private val clock: Clock) 
     }
 
     /**
-     * Re-marks every stored minute with the active-minute thresholds in use (after the user changes the
-     * zones, and once whenever [HrZoneMath.RULES_VERSION] changes), rebuilds the day summaries that
-     * changed and records what was applied. Automatic drift (a new maximum, a new resting average)
-     * applies to new data only, as on Garmin.
+     * Records the zones in use (after the user changes them, and once whenever [HrZoneMath.RULES_VERSION]
+     * changes). Zones never change intensity minutes: those are the watch's own, as in Garmin Connect, so no
+     * stored minute is re-marked. [summaries] is kept for callers and not used.
      */
+    @Suppress("UNUSED_PARAMETER")
     public suspend fun applyToHistory(summaries: SummaryBuilder) {
-        val zones = current()
-        db.activity.span()?.let { span ->
-            val today = clock.today()
-            val days = IntensityClassifier.reclassify(db, span, zones.activeBounds, clock.zone())
-            summaries.refresh(days.filterTo(HashSet()) { it <= today })
-        }
-        db.settings.set(APPLIED_KEY, signature(zones))
+        db.settings.set(APPLIED_KEY, signature(current()))
     }
 
     /**

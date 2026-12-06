@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import app.selfwatch.db.dao.NetLogEntry
 import app.selfwatch.model.log.SwLog
+import app.selfwatch.model.net.GarminHosts
 import app.selfwatch.model.net.Http
 import app.selfwatch.model.net.HttpRequest
 import app.selfwatch.model.net.HttpResponse
@@ -127,7 +128,13 @@ public class NetClient internal constructor(
         if (method !in METHODS) return Outcome.Fail(SwError.BadInput("HTTP method $method not supported"))
         val first = when (val t = target(req.feature, req.url)) {
             is Outcome.Ok -> t.value
-            is Outcome.Fail -> return t
+            is Outcome.Fail -> {
+                if (GarminHosts.isGarminUrl(req.url)) {
+                    SwLog.w(TAG, "${req.feature.name}: request to a Garmin server refused (never contacted)")
+                    hostOf(req.url)?.let { log.record(req.feature, it, method, 0, 0, NetLogEntry.BLOCKED) }
+                }
+                return t
+            }
         }
         if (!firewall.allowed(req.feature)) {
             log.record(req.feature, first.host, method, 0, 0, NetLogEntry.BLOCKED)
@@ -282,6 +289,8 @@ public class NetClient internal constructor(
         if (host.isNullOrEmpty() || uri.rawUserInfo != null || (scheme != "https" && scheme != "http")) {
             return Outcome.Fail(SwError.BadInput("only http(s) URLs with a host are allowed"))
         }
+        // Never Garmin, for any feature (Ref: Gadgetbridge FirewallInterceptor). Checked for redirects too.
+        if (GarminHosts.isGarmin(host)) return Outcome.Fail(SwError.Blocked(feature))
         val local = host in LOCAL_HOSTS
         if (feature == NetFeature.LOCAL_PHONE_APP) {
             if (!local) return Outcome.Fail(SwError.BadInput("LOCAL_PHONE_APP may only reach 127.0.0.1"))
@@ -289,6 +298,12 @@ public class NetClient internal constructor(
             return Outcome.Fail(SwError.BadInput("HTTPS required"))
         }
         return Outcome.Ok(Target(uri, host))
+    }
+
+    private fun hostOf(url: String): String? = try {
+        URI(url).host?.lowercase()
+    } catch (_: URISyntaxException) {
+        null
     }
 
     private fun resolve(from: Target, location: String): String? = try {

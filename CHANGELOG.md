@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.0.7
+
+- Self Watch never contacts Garmin. Requests to Garmin's servers are refused on the phone for every feature. GPS help now comes only from the satellite file stored on the phone, as in Gadgetbridge (0.0.6 fetched it from Garmin).
+- The watch gets the phone's location, as with Gadgetbridge: the last known position when it asks where it is, and the phone's GPS while it asks for live location. Turn it off in Devices > Watch settings. Without location permission the watch gets the place of the latest forecast.
+- Weather matches Gadgetbridge: hourly forecast, sunrise and sunset, UV, dew point, pressure, cloud cover, visibility, air quality, the weather app's own condition text, and daily wind and humidity.
+- The watch is told Self Watch supports the same features as Gadgetbridge, so it uses all of them; anything not built yet is answered "not supported" without stalling the link.
+- Calendar events on the watch (off until you turn it on), quick replies you can edit, and contacts you pick, in Devices > Notifications.
+- Watch status lights on the Devices page: Bluetooth, sync, weather, notifications, watch internet and location. Each says in a few words whether it works, with details and a fix behind a tap. Anything turned off or not allowed is a gray Off, never red.
+- The exported log lists the watch's features and every location and weather request.
+- Sleep is read as Gadgetbridge reads it. A normal night no longer shows about 3.5 hours: bedtime and wake-up come from the watch's own sleep marks, and each stage is placed where the watch put it. Past days are counted again once after the update.
+- Intensity minutes are the watch's own, as in Garmin Connect, instead of every minute with a raised heart rate. Old heart-rate marks are cleared once.
+- Body: the resting heart rate card draws 30 days and opens Heart on the month. Heart adds nightly sleep and resting heart rate to its graphs. Intensity minutes moved to Activity. Graph titles are short, body signals show real values and your usual range, and the morning summary is easier to read.
+- The watch link no longer drops every few minutes when another app shares the watch.
+- Watch notifications are on for texts, email and calls only; turn on other apps in Devices > Notifications. Choices you already made are kept.
+- Food tracking is always on. Network activity is gone: no list of requests is kept. Old logs, Bluetooth captures and log zips are deleted automatically.
+- Location has an Allow button in Devices > Watch settings.
+- The watch's permissions (Bluetooth, notification access, notifications, calls, contacts, location, calendar, battery) moved from the Privacy center to Devices: a Permissions row at the bottom of the status card says how many are not allowed and opens the list. Location and Calendar are listed now. Each row opens its own Android page where Android has one; otherwise App info opens with the right row highlighted and a note saying what to tap. The Privacy center keeps Camera and Health Connect.
+- Sleep: deleting a night that came in two parts removes both parts and all of its stages.
+- Privacy center: a Right now card says what came in from the internet in the last 24 hours and which apps on this phone are sending data. Every source is listed in a few words with what turns it off: a switch for each internet feature (with when it was last used), and the permission or setting for the weather app, location, calendar, contacts and Health Connect. The privacy promise is shorter and moved to About.
+
 ## 0.0.6
 
 - The food database is built into the app: food search finds about 266,000 foods, packaged products and restaurant meals from the first time you open Add food, with no download and no Wi-Fi. It takes a few seconds to set up, once. Me › Food data can still check for newer food data.

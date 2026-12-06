@@ -417,12 +417,8 @@ class OnboardingActivity : MeScreenActivity() {
 
     private fun food(s: OnboardingUiState) {
         heading(R.string.onboarding_food_title, R.string.onboarding_food_help)
-        val sw = SwitchRow(this, getString(R.string.settings_food_tracking), getString(R.string.settings_food_tracking_help))
-        sw.checked = s.foodEnabled
-        sw.onChange = { vm.setFoodEnabled(it) }
-        MeViews.add(column, sw)
-        // The food database is built in: set it up now in the background so Add food is ready.
-        if (s.foodEnabled) graph.food.autoInstall.ensure()
+        // Food tracking is always on and the food database is built in: set it up now in the background.
+        graph.food.autoInstall.ensure()
         MeViews.add(column, MeViews.caption(this, getString(R.string.fooddata_attribution)))
     }
 

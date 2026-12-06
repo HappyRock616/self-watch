@@ -51,7 +51,7 @@ class FoodToolsTest {
     private fun test(block: suspend TestScope.() -> Unit) = runTest(dispatcher) { block() }
 
     private fun TestScope.diary(): Pair<DiaryViewModel, List<DiaryEvent>> {
-        val vm = DiaryViewModel(flowOf(true), dispatcher) { fake }
+        val vm = DiaryViewModel(dispatcher) { fake }
         val events = ArrayList<DiaryEvent>()
         backgroundScope.launch { vm.state.collect {} }
         backgroundScope.launch { vm.events.collect { events.add(it) } }

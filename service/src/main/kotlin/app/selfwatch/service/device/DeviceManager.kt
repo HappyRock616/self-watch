@@ -354,6 +354,8 @@ public class DeviceManager(
         if (result is Outcome.Ok) {
             recordSync(md)
             if (result.value.filesNew == 0) reconnectIfStale(md)
+        } else if (result is Outcome.Fail) {
+            WatchLinkStatus.syncFinished(db.settings, result.error, clock.nowSec())
         }
         return result
     }
@@ -407,6 +409,7 @@ public class DeviceManager(
             false -> Outcome.Fail(SwError.NotConnected(md.info.id))
             null -> Outcome.Fail(SwError.Timeout("connect"))
         }
+        if (ready != true && result is Outcome.Fail) WatchLinkStatus.syncFinished(db.settings, result.error, clock.nowSec())
         runJob.cancelAndJoin()
         publish()
         result
@@ -416,6 +419,7 @@ public class DeviceManager(
         val now = clock.nowSec()
         md.lastSyncSec = now
         publish()
+        WatchLinkStatus.syncFinished(db.settings, null, now)
         try {
             db.devices.setLastSync(md.info.id, now)
         } catch (e: CancellationException) {
@@ -437,6 +441,10 @@ public class DeviceManager(
         }
         if (event is WatchEvent.GarminSignInRequested) {
             noteSignInRequest(md.info.id, event.answered)
+            return
+        }
+        if (event is WatchEvent.WatchAsked) {
+            WatchLinkStatus.watchAsked(db.settings, event.what, event.answered, event.source, clock.nowSec())
             return
         }
         if (event is WatchEvent.WebRequest) {

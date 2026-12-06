@@ -44,7 +44,7 @@ class FoodPageTest {
     private fun test(block: suspend TestScope.() -> Unit) = runTest(dispatcher) { block() }
 
     private fun TestScope.diary(): DiaryViewModel {
-        val vm = DiaryViewModel(flowOf(true), dispatcher) { fake }
+        val vm = DiaryViewModel(dispatcher) { fake }
         backgroundScope.launch { vm.state.collect {} }
         return vm
     }

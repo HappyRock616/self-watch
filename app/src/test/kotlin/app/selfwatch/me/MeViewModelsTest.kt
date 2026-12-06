@@ -59,15 +59,12 @@ class MeViewModelsTest {
     private inline fun <reified T : ViewModel> make(noinline create: () -> T): T =
         ViewModelProvider(store, viewModelFactory { initializer { create() } })[T::class.java]
 
-    private fun log(tSec: Long, feature: NetFeature, result: Int) = runBlocking {
-        app.graph.db.netLog.insert(NetLogEntry(0, tSec, feature, "example.org", "GET", 10, 2_000, result))
-    }
 
     @Test
     fun firewallSwitchesAreStoredAndShown() {
         val g = app.graph
         val held = listOf(HeldPermission(PermissionKind.CAMERA, false))
-        val vm = make { PrivacyViewModel(Firewall(g.settings), flowOf(emptyList()), { held }) }
+        val vm = make { PrivacyViewModel(Firewall(g.settings), { held }) }
         MeTestSupport.waitFor("switches") { vm.state.value.switches.size == NetFeature.entries.size }
         assertFalse(vm.state.value.switches.getValue(NetFeature.OPEN_FOOD_FACTS))
         assertTrue(vm.state.value.switches.getValue(NetFeature.FOOD_DATA))
@@ -83,41 +80,6 @@ class MeViewModelsTest {
     }
 
     @Test
-    fun requestsTodayCountBlocked() {
-        val now = System.currentTimeMillis() / 1000
-        log(now, NetFeature.FOOD_DATA, 200)
-        log(now, NetFeature.OPEN_FOOD_FACTS, NetLogEntry.BLOCKED)
-        log(now - 3 * 86_400, NetFeature.FOOD_DATA, 200)
-        val g = app.graph
-        val vm = make { PrivacyViewModel(Firewall(g.settings), NetworkLog(g.db).today(), { emptyList() }) }
-        MeTestSupport.waitFor("today", { vm.state.value.requests.toString() }) { vm.state.value.requests.total == 2 }
-        assertEquals(RequestsToday(2, 1), vm.state.value.requests)
-    }
-
-    @Test
-    fun networkLogGroupsByDayClearsAndExports() {
-        val day = 86_400L
-        val base = 1_780_000_000L - (1_780_000_000L % day) // midnight UTC
-        log(base + 100, NetFeature.FOOD_DATA, 200)
-        log(base + 200, NetFeature.OPEN_FOOD_FACTS, NetLogEntry.BLOCKED)
-        log(base - day + 50, NetFeature.GPS_ASSIST, NetLogEntry.OFFLINE)
-        val g = app.graph
-        val vm = make { NetworkLogViewModel(NetworkLog(g.db), { g.db.netLog.prune(Long.MAX_VALUE) }, { ZoneOffset.UTC }) }
-        MeTestSupport.waitFor("days", { vm.days.value.toString() }) { vm.days.value?.size == 2 }
-        val days = requireNotNull(vm.days.value)
-        assertEquals(listOf(2, 1), days.map { it.entries.size })
-        assertTrue(days[0].date > days[1].date)
-        assertEquals(2 * 2_010L, days[0].bytes)
-        val csv = vm.csv().lines()
-        assertEquals("time,feature,host,method,bytes_up,bytes_down,result", csv[0])
-        assertTrue(csv[1].contains("gps_assist") && csv[1].endsWith("offline"))
-        assertTrue(csv.any { it.endsWith(",blocked") })
-
-        vm.clear()
-        MeTestSupport.waitFor("cleared") { vm.days.value?.isEmpty() == true }
-    }
-
-    @Test
     fun settingsChangesAreStored() {
         val g = app.graph
         var reconnects = 0
@@ -129,14 +91,13 @@ class MeViewModelsTest {
 
         vm.setAlwaysConnected(false)
         vm.setSyncHours(6)
-        vm.setFoodEnabled(false)
         vm.setUnits(SettingsViewModel.UNITS_IMPERIAL)
         vm.setTheme(SwTheme.NightMode.LIGHT)
         vm.setColorTheme(SwTheme.Theme.TURQUOISE)
         vm.setBleCapture(true) // ignored: not a debug build
         MeTestSupport.waitFor("stored", { vm.state.value.toString() }) {
             val s = vm.state.value
-            !s.alwaysConnected && s.syncHours == 6 && !s.foodEnabled && s.units == "imperial" &&
+            !s.alwaysConnected && s.syncHours == 6 && s.units == "imperial" &&
                 s.appearance.night == SwTheme.NightMode.LIGHT && s.appearance.theme == SwTheme.Theme.TURQUOISE
         }
         val st = g.settings

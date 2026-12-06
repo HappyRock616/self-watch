@@ -71,13 +71,13 @@ class FoodViewModelsTest {
     // --- Diary ---
 
     private fun TestScope.vegDiary(): DiaryViewModel {
-        val vm = DiaryViewModel(flowOf(true), dispatcher) { fake }
+        val vm = DiaryViewModel(dispatcher) { fake }
         backgroundScope.launch { vm.state.collect {} }
         return vm
     }
 
-    private fun TestScope.diary(enabled: Boolean = true): DiaryViewModel {
-        val vm = DiaryViewModel(flowOf(enabled)) { fake }
+    private fun TestScope.diary(): DiaryViewModel {
+        val vm = DiaryViewModel { fake }
         backgroundScope.launch { vm.state.collect {} }
         return vm
     }
@@ -155,12 +155,11 @@ class FoodViewModelsTest {
     }
 
     @Test
-    fun foodOffNeverBuildsTheBackend() = test {
-        var built = false
-        val vm = DiaryViewModel(flowOf(false)) { built = true; fake }
-        backgroundScope.launch { vm.state.collect {} }
-        assertEquals(false, vm.state.value.enabled)
-        assertFalse(built)
+    fun foodIsAlwaysOn() = test {
+        // 0.0.7: no food tracking switch; the diary always loads (the food database ships with the app).
+        val vm = diary()
+        assertEquals(true, vm.state.value.enabled)
+        assertEquals(today, vm.state.value.day)
     }
 
     // --- Add food ---

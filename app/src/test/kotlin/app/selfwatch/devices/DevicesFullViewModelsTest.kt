@@ -389,10 +389,16 @@ class DevicesFullViewModelsTest {
         vm.recheck()
         assertTrue(withTimeout(5_000) { vm.state.first { it.access } }.on)
 
+        // Not a texting, email or phone app: off until the user turns it on.
+        assertFalse(s.sends("com.example.chat"))
+        assertTrue(s.sends("com.google.android.gm"))
+        vm.setAllowed("com.example.chat", true)
+        assertEquals(listOf("com.example.chat"), db.settings.getList(SettingKeys.NOTIFY_APPS_ALLOWED))
+        assertEquals(emptyList<String>(), db.settings.getList(SettingKeys.NOTIFY_APPS_DENIED))
+        assertTrue(withTimeout(5_000) { vm.state.first { it.sends("com.example.chat") } }.sends("com.example.chat"))
         vm.setAllowed("com.example.chat", false)
         assertEquals(listOf("com.example.chat"), db.settings.getList(SettingKeys.NOTIFY_APPS_DENIED))
-        vm.setAllowed("com.example.chat", true)
-        assertEquals(emptyList<String>(), db.settings.getList(SettingKeys.NOTIFY_APPS_DENIED))
+        assertEquals(emptyList<String>(), db.settings.getList(SettingKeys.NOTIFY_APPS_ALLOWED))
 
         assertEquals(SendOutcome.NOT_CONNECTED, vm.sendTest())
         addWatch(connected = true)

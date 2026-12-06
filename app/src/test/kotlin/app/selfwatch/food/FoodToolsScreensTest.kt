@@ -184,27 +184,6 @@ class FoodToolsScreensTest {
         assertTrue(out.readText().contains("Crisp apple"))
     }
 
-    @Test
-    fun foodOffButtonTurnsFoodTrackingOnOrOpensSettings() {
-        runBlocking { app.graph.settings.setBool(SettingKeys.FOOD_ENABLED, false) }
-        val (a, f) = openFoodTab()
-        val off = f.requireView().findViewById<EmptyState>(R.id.food_off)
-        waitFor("off message") { off.isShown }
-        off.onButton?.invoke()
-        idle()
-        assertNoComingSoon()
-        val ask = latestDialog() as AlertDialog
-        ask.getButton(DialogInterface.BUTTON_NEUTRAL).performClick()
-        idle()
-        assertEquals(SettingsActivity::class.java.name, shadowOf(a).nextStartedActivity?.component?.className)
-
-        off.onButton?.invoke()
-        idle()
-        (latestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-        waitFor("food tracking on") { a.shows("Breakfast") }
-        assertEquals("true", runBlocking { app.graph.settings.get(SettingKeys.FOOD_ENABLED) })
-    }
-
     private fun seedRecipe(): Long = runBlocking {
         food.recipes.save(
             Recipe(
