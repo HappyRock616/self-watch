@@ -42,7 +42,8 @@ class WatchHealthTest {
         gps: Boolean = true,
         web: Boolean = true,
         location: Boolean = true,
-    ) = WatchHealth.Inputs(now, state, lastSync, bt, btPerm, link, weatherOn, notifyOn, access, gps, web, location)
+        sharing: Boolean = true,
+    ) = WatchHealth.Inputs(now, state, lastSync, bt, btPerm, link, weatherOn, notifyOn, access, gps, web, location, sharing)
 
     @Test
     fun allSixLightsInOrder() {
@@ -54,7 +55,7 @@ class WatchHealthTest {
         // Every switch off and every permission missing: nothing is red.
         val offs = listOf(
             inputs(bt = false), inputs(btPerm = false), inputs(state = null), inputs(weatherOn = false),
-            inputs(notifyOn = false), inputs(access = false), inputs(web = false), inputs(location = false),
+            inputs(notifyOn = false), inputs(access = false), inputs(web = false), inputs(location = false), inputs(sharing = false),
             // Watch asked for its location without the permission: still Off, not red.
             inputs(location = false, link = empty.copy(asked = mapOf(WatchAsk.LOCATION to Signal(now - 60, "0")))),
         )
@@ -150,6 +151,15 @@ class WatchHealthTest {
             assertEquals(Level.OFF, it.level)
             assertEquals(Msg.LOC_OFF, it.msg)
             assertEquals(Action.LOCATION_PERMISSION, it.action)
+        }
+        // The share switch off wins: gray Off even with the permission and a recent share, and no permission button.
+        val recent = empty.copy(asked = mapOf(WatchAsk.LIVE_LOCATION to Signal(now - 60, "1", "gps")))
+        for (perm in listOf(true, false)) {
+            WatchHealth.location(inputs(location = perm, sharing = false, link = recent)).let {
+                assertEquals(Level.OFF, it.level)
+                assertEquals(Msg.LOC_SHARING_OFF, it.msg)
+                assertNull(it.action)
+            }
         }
         val asked = empty.copy(asked = mapOf(WatchAsk.LOCATION to Signal(now - 60, "0")))
         assertEquals(Msg.LOC_NO_FIX, WatchHealth.location(inputs(link = asked)).msg)

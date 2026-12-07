@@ -68,6 +68,7 @@
     <string name="ws_d_net_failed">A watch app\'s internet request didn\'t go through. Check the phone\'s connection.</string>
     <string name="ws_d_net_ok">Watch apps can use the phone\'s internet.</string>
     <string name="ws_d_loc_off">Location isn\'t allowed, so the watch gets the forecast\'s place.</string>
+    <string name="ws_d_loc_sharing_off">Sharing is off in Watch settings, so the watch gets the forecast\'s place.</string>
     <string name="ws_d_loc_shared">The watch got the phone\'s location.</string>
     <string name="ws_d_loc_no_fix">The watch asked before the phone had a position.</string>
     <string name="ws_d_loc_ready">The watch gets the phone\'s location when it asks.</string>

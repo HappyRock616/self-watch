@@ -113,6 +113,27 @@ class SyncServiceTest : ServiceDbTest() {
     }
 
     @Test
+    fun refreshTypesNeverStartsAStoppedService() {
+        grantBluetooth()
+        val c = start(SyncCommands.ACTION_REFRESH_TYPES)
+        val shadow = shadowOf(c.get())
+        assertTrue(shadow.isStoppedBySelf)
+        assertNull("no foreground start just to check the types", shadow.lastForegroundNotification)
+        c.destroy()
+    }
+
+    @Test
+    fun refreshTypesKeepsARunningServiceInTheForeground() {
+        grantBluetooth()
+        val c = start(SyncCommands.ACTION_START)
+        val shadow = shadowOf(c.get())
+        assertNotNull(shadow.lastForegroundNotification)
+        assertEquals(android.app.Service.START_STICKY, c.get().onStartCommand(SyncCommands.intent(app, SyncCommands.ACTION_REFRESH_TYPES), 0, 3))
+        assertNotNull(shadow.lastForegroundNotification)
+        c.destroy()
+    }
+
+    @Test
     fun refreshDayWorksWithoutGoingForeground() {
         val day = Day(20250101)
         runBlocking { db.water.add(day, 1_735_740_000L, 330) }

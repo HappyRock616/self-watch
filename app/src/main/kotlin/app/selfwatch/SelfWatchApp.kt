@@ -80,6 +80,7 @@ class SelfWatchApp : Application(), WatchServiceHost {
         super.onCreate()
         role = ProcessRole.of(ProcessRole.currentProcessName(), packageName)
         logFile = AppStartup.start(this, role, scope) { graph }
+        if (role.doesAppSetup) LocationGrantWatcher.install(this)
     }
 
     /**

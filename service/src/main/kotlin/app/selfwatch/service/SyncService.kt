@@ -260,6 +260,14 @@ public class SyncService : LifecycleService() {
                 }
                 return if (foreground) START_STICKY else START_NOT_STICKY
             }
+            SyncCommands.ACTION_REFRESH_TYPES -> {
+                if (!foreground) {
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                refreshForegroundTypes()
+                return START_STICKY
+            }
             SyncCommands.ACTION_DEVICE_DISAPPEARED -> {
                 val address = intent?.getStringExtra(SyncCommands.EXTRA_ADDRESS)
                 if (!foreground) {

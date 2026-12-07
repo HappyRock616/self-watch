@@ -201,6 +201,7 @@ class WatchStatusCard(
                 WatchHealth.Msg.BT_OFF -> ctx.getString(R.string.ws_s_bt_off)
                 WatchHealth.Msg.BT_PERMISSION, WatchHealth.Msg.BT_TURNED_OFF, WatchHealth.Msg.SYNC_OFF, WatchHealth.Msg.WX_OFF,
                 WatchHealth.Msg.NOTIFY_OFF, WatchHealth.Msg.NOTIFY_NO_ACCESS, WatchHealth.Msg.NET_OFF, WatchHealth.Msg.LOC_OFF,
+                WatchHealth.Msg.LOC_SHARING_OFF,
                 -> ctx.getString(R.string.ws_off)
                 WatchHealth.Msg.BT_CONNECTED -> ctx.getString(R.string.ws_s_connected)
                 WatchHealth.Msg.BT_CONNECTING -> ctx.getString(R.string.ws_s_connecting)
@@ -255,6 +256,7 @@ class WatchStatusCard(
             WatchHealth.Msg.NET_FAILED -> R.string.ws_d_net_failed
             WatchHealth.Msg.NET_OK -> R.string.ws_d_net_ok
             WatchHealth.Msg.LOC_OFF -> R.string.ws_d_loc_off
+            WatchHealth.Msg.LOC_SHARING_OFF -> R.string.ws_d_loc_sharing_off
             WatchHealth.Msg.LOC_SHARED -> R.string.ws_d_loc_shared
             WatchHealth.Msg.LOC_NO_FIX -> R.string.ws_d_loc_no_fix
             WatchHealth.Msg.LOC_READY -> R.string.ws_d_loc_ready
@@ -278,6 +280,7 @@ class WatchStatusCard(
                 watchWebOn = settings.netAllowed(NetFeature.WATCH_APP_WEB),
                 locationPermission = granted(app, Manifest.permission.ACCESS_FINE_LOCATION) ||
                     granted(app, Manifest.permission.ACCESS_COARSE_LOCATION),
+                locationSharing = settings.getBool(SettingKeys.deviceShareLocation(watch.id), fallback = true),
             )
         }
 

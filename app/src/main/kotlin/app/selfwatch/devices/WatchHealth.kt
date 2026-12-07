@@ -39,7 +39,7 @@ object WatchHealth {
         WX_OFF, WX_NO_APP, WX_FRESH, WX_AGING, WX_STOPPED, WX_ASKED_NO_DATA,
         NOTIFY_OFF, NOTIFY_NO_ACCESS, NOTIFY_UNBOUND, NOTIFY_OK,
         NET_OFF, NET_FAILED, NET_OK,
-        LOC_OFF, LOC_SHARED, LOC_NO_FIX, LOC_READY,
+        LOC_OFF, LOC_SHARING_OFF, LOC_SHARED, LOC_NO_FIX, LOC_READY,
     }
 
     /** One light. [sec] is a time for states that show one (epoch seconds). */
@@ -71,6 +71,8 @@ object WatchHealth {
         val watchWebOn: Boolean,
         /** Location permission is granted. */
         val locationPermission: Boolean,
+        /** The watch's "Share the phone's location with the watch" switch (Devices > Watch settings; on by default). */
+        val locationSharing: Boolean = true,
     )
 
     /** Forecast age that turns the weather light yellow. */
@@ -170,6 +172,7 @@ object WatchHealth {
     /** Sharing the phone's location with the watch. */
     fun location(i: Inputs): Light {
         val k = Kind.LOCATION
+        if (!i.locationSharing) return Light(k, Level.OFF, Msg.LOC_SHARING_OFF)
         if (!i.locationPermission) return Light(k, Level.OFF, Msg.LOC_OFF, Action.LOCATION_PERMISSION)
         val asked = listOfNotNull(i.link.asked[WatchAsk.LOCATION], i.link.asked[WatchAsk.LIVE_LOCATION])
             .filter { i.nowSec - it.atSec in 0..RECENT_SEC }

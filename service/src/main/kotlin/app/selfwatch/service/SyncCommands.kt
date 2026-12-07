@@ -35,6 +35,12 @@ public object SyncCommands {
     /** Rebuild the day summary of [EXTRA_DAY] (sent by the app after diary, water or weight changes). */
     public const val ACTION_REFRESH_DAY: String = "app.selfwatch.service.action.REFRESH_DAY"
 
+    /**
+     * Check the foreground types again (the location permission changed while Self Watch was away). Starts no
+     * watch work; a service that isn't running stops again at once.
+     */
+    public const val ACTION_REFRESH_TYPES: String = "app.selfwatch.service.action.REFRESH_TYPES"
+
     /** The sync-only schedule fired (sent by the JobScheduler job). */
     public const val ACTION_SCHEDULED_SYNC: String = "app.selfwatch.service.action.SCHEDULED_SYNC"
 
@@ -189,6 +195,12 @@ public object SyncCommands {
      */
     public fun refreshDay(ctx: Context, day: Day): Boolean =
         sendPlain(ctx, intent(ctx, ACTION_REFRESH_DAY).putExtra(EXTRA_DAY, day.yyyymmdd))
+
+    /**
+     * Asks a running service to add or drop its location foreground type to match the permission now. Plain
+     * start: it never forces the service into the foreground. Returns false when Android refuses.
+     */
+    public fun refreshForegroundTypes(ctx: Context): Boolean = sendPlain(ctx, intent(ctx, ACTION_REFRESH_TYPES))
 
     /** Tells the app (package-restricted broadcast) that workout [workoutId] was stored. */
     public fun workoutAdded(ctx: Context, workoutId: Long) {
